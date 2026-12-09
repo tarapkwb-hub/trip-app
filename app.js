@@ -4,7 +4,7 @@
 var CFG = {
   API: 'https://script.google.com/macros/s/AKfycbw6s4235-IZMceOAFJY1htqpkMwo-0MYYyAjJRmz08Y5SJiswGrPFL0b12Sa_QCQ3xj9Q/exec',
   CLIENT_ID: '779761766924-up6lk96eann8amo7oifo5c9b7huf8hn0.apps.googleusercontent.com',
-  VERSION: '1.0.0'
+  VERSION: '1.0.1'
 };
 var ROOT = document.getElementById('app');
 
@@ -140,12 +140,14 @@ function sync(full) {
   if (!A.me && !tokValid()) { A.needLogin = true; render(); return Promise.resolve(); }
   A.syncing = true; A.syncErr = null; render();
   var p = Promise.resolve();
-  if (full || !A.trips.length || !A.tripId) {
-    p = p.then(function () { return api('listTrips'); }).then(function (l) {
-      A.trips = l.trips; LS.set('trips', l.trips);
-      if (!A.tripId || !l.trips.some(function (t) { return t.tripId === A.tripId; })) { A.tripId = l.nearest; LS.set('tripId', A.tripId); A.T = A.tripId ? LS.get('trip.' + A.tripId, null) : null; }
-    });
-  }
+  // v1.0.1: ดึงรายการทริปทุกครั้งที่ซิงก์ ทริปที่สร้างจากเครื่องอื่นจะขึ้นทันที
+  p = p.then(function () { return api('listTrips'); }).then(function (l) {
+    var known = {}; A.trips.forEach(function (t) { known[t.tripId] = 1; });
+    var added = A.trips.length ? l.trips.filter(function (t) { return !known[t.tripId]; }) : [];
+    A.trips = l.trips; LS.set('trips', l.trips);
+    if (added.length) { A.ui.col.trips = true; toast('มีทริปใหม่: ' + added.map(function (t) { return t.name; }).join(', ')); }
+    if (!A.tripId || !l.trips.some(function (t) { return t.tripId === A.tripId; })) { A.tripId = l.nearest; LS.set('tripId', A.tripId); A.T = A.tripId ? LS.get('trip.' + A.tripId, null) : null; }
+  });
   return p.then(function () {
     if (!A.tripId) return;
     var ob = outbox();
@@ -174,7 +176,7 @@ function sync(full) {
 }
 window.addEventListener('online', function () { sync(false); });
 window.addEventListener('offline', function () { render(); });
-document.addEventListener('visibilitychange', function () { if (!document.hidden && A.T && Date.now() - A.syncedAt > 60000) sync(false); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && A.me && Date.now() - A.syncedAt > 30000) sync(false); });
 
 /* ---------------- permissions ---------------- */
 function role() { return A.T ? A.T.role : 'view'; }
