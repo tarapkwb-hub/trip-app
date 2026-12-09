@@ -1,0 +1,16 @@
+{
+  "name": "Trip App",
+  "short_name": "Trip",
+  "description": "วางแผนเที่ยว ใช้ได้แม้ไม่มีเน็ต",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF8EF",
+  "theme_color": "#D9EEFF",
+  "lang": "th",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

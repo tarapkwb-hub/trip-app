@@ -1,0 +1,814 @@
+/* Trip App · PWA (เฟส 3) */
+(function () {
+'use strict';
+var CFG = {
+  API: 'https://script.google.com/macros/s/AKfycbw6s4235-IZMceOAFJY1htqpkMwo-0MYYyAjJRmz08Y5SJiswGrPFL0b12Sa_QCQ3xj9Q/exec',
+  CLIENT_ID: '779761766924-up6lk96eann8amo7oifo5c9b7huf8hn0.apps.googleusercontent.com',
+  VERSION: '1.0.0'
+};
+var ROOT = document.getElementById('app');
+
+/* ---------------- storage ---------------- */
+var LS = {
+  get: function (k, d) { try { var v = localStorage.getItem('ta.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: function (k, v) { try { if (v == null) localStorage.removeItem('ta.' + k); else localStorage.setItem('ta.' + k, JSON.stringify(v)); } catch (e) { toast('พื้นที่ในเครื่องเต็ม บันทึกออฟไลน์ไม่ได้'); } }
+};
+
+/* ---------------- utils ---------------- */
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function pad(n) { return ('0' + n).slice(-2); }
+function pd(s) { var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function addD(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function nt(t) { var m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? pad(+m[1]) + ':' + m[2] : ''; }
+function thd(d, o) { return d.toLocaleDateString('th-TH', o); }
+function dshort(d) { return thd(d, { weekday: 'short', day: 'numeric', month: 'short' }); }
+function wd(d) { return thd(d, { weekday: 'short' }); }
+function fmtNum(n) { n = +n || 0; return n.toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function q(n, c) { return encodeURIComponent((n || '') + (c ? ' ' + c : '')); }
+function b64json(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return JSON.parse(decodeURIComponent(escape(atob(s)))); }
+var WDF = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'];
+
+/* ---------------- icons ---------------- */
+var P = {lug:'<rect x="6" y="7" width="12" height="13" rx="2"/><path d="M9 7V4h6v3M10 11v5M14 11v5"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',bed:'<path d="M3 18V7M21 18v-5a3 3 0 0 0-3-3h-8v6M3 15h18"/><circle cx="7" cy="11.5" r="1.6"/>',cmp:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',fld:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',pin:'<path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',nav:'<path d="m3 11 18-8-8 18-2-8z"/>',spk:'<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',trn:'<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/>',mtn:'<path d="m3 20 6-10 4 6 3-4 5 8z"/><circle cx="17" cy="6" r="2"/>',fork:'<path d="M7 3v8a2 2 0 0 0 2 2v8M5 3v5M9 3v5M17 21V3c-2 1-3 4-3 7h3"/>',bag:'<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>',alr:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',mrg:'<path d="M6 3v6a6 6 0 0 0 6 6h6M18 15l-3-3M18 15l-3 3M6 21v-4"/>',clk:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chk:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/>',usr:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',his:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 8v4l3 2"/>',und:'<path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',cpy:'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',dl:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',ok:'<path d="m5 12 5 5L20 7"/>',doc:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',sos:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 9v6M9 12h6"/>',pln:'<path d="M2 16l20-7-3-2-6 2-6-5-2 1 4 6-4 1.5-2-1.5-1.5.8z"/>',car:'<path d="M5 17h14v-5l-2-5H7l-2 5zM5 12h14"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',ref:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',lnk:'<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',clip:'<path d="m21 11-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.9-2.9l8.5-8.5"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',cof:'<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',hot:'<path d="M3 20h18M6 16c0-3 3-3 3-6M11 16c0-3 3-3 3-6M16 16c0-3 3-3 3-6"/>',bnt:'<path d="M3 11h18a9 9 0 0 1-18 0zM12 7V3"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',pls:'<path d="M12 5v14M5 12h14"/>',dn:'<path d="m6 9 6 6 6-6"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/>',del:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',out:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>'};
+function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>'; }
+
+/* ---------------- app state ---------------- */
+var A = {
+  me: LS.get('me', null),
+  trips: LS.get('trips', []),
+  tripId: LS.get('tripId', null),
+  T: null,
+  ui: { nav: 'trip', plan: 'sch', book: 'stay', exp: 'see', day: null, sub: 'ทั้งหมด', sf: 'all', open: null, wopen: false, adj: null, meal: null, disp: 'THB', col: { alert: true, conf: true }, simT: null },
+  dlg: null, syncing: false, syncErr: null, syncedAt: LS.get('syncedAt', 0), needLogin: false, msgTimer: null
+};
+if (A.tripId) A.T = LS.get('trip.' + A.tripId, null);
+
+function outbox() { return A.tripId ? LS.get('ob.' + A.tripId, []) : []; }
+function setOutbox(o) { LS.set('ob.' + A.tripId, o); }
+
+/* ---------------- auth (Google Identity Services) ---------------- */
+var waiters = [];
+function tokValid() { var t = LS.get('tok', null); return t && t.exp * 1000 > Date.now() + 60000 ? t.v : null; }
+function onCred(resp) {
+  try {
+    var p = b64json(resp.credential.split('.')[1]);
+    LS.set('tok', { v: resp.credential, exp: p.exp });
+    var me = { email: String(p.email).toLowerCase(), name: p.name || p.email, pic: p.picture || '' };
+    if (A.me && A.me.email !== me.email) resetLocal();
+    A.me = me; LS.set('me', me);
+    A.needLogin = false;
+    waiters.splice(0).forEach(function (w) { w.res(resp.credential); });
+    render();
+    sync(true);
+  } catch (e) { toast('ล็อกอินไม่สำเร็จ'); }
+}
+function gis() {
+  if (!window.google || !google.accounts || !google.accounts.id) return false;
+  if (!gis.done) {
+    google.accounts.id.initialize({ client_id: CFG.CLIENT_ID, callback: onCred, auto_select: true, use_fedcm_for_prompt: true, itp_support: true, cancel_on_tap_outside: false });
+    gis.done = true;
+  }
+  return true;
+}
+function getToken() {
+  var v = tokValid();
+  if (v) return Promise.resolve(v);
+  return new Promise(function (res, rej) {
+    if (!navigator.onLine) return rej(code('OFFLINE'));
+    if (!gis()) return rej(code('GIS_NOT_READY'));
+    waiters.push({ res: res, rej: rej });
+    try { google.accounts.id.prompt(); } catch (e) {}
+    setTimeout(function () { if (waiters.length) { A.needLogin = true; render(); } }, 3500);
+    setTimeout(function () { var i = waiters.findIndex(function (w) { return w.res === res; }); if (i >= 0) { waiters.splice(i, 1); rej(code('LOGIN_TIMEOUT')); } }, 120000);
+  });
+}
+function code(c) { var e = new Error(c); e.code = c; return e; }
+function signOut() {
+  try { if (gis()) google.accounts.id.disableAutoSelect(); } catch (e) {}
+  resetLocal(); A.me = null; LS.set('me', null); LS.set('tok', null); A.needLogin = true; render();
+}
+function resetLocal() {
+  Object.keys(localStorage).filter(function (k) { return k.indexOf('ta.') === 0 && k !== 'ta.me'; }).forEach(function (k) { localStorage.removeItem(k); });
+  A.trips = []; A.tripId = null; A.T = null;
+}
+
+/* ---------------- API ---------------- */
+function api(action, payload) {
+  return getToken().then(function (tok) {
+    var body = Object.assign({ action: action, idToken: tok }, payload || {});
+    return fetch(CFG.API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) {
+      if (j.error === 'BAD_TOKEN' || j.error === 'NO_TOKEN') LS.set('tok', null);
+      throw code(j.error || 'SERVER_ERROR');
+    }
+    return j;
+  });
+}
+var ERR = { OFFLINE: 'ไม่มีอินเทอร์เน็ต', NOT_MEMBER: 'บัญชีนี้ยังไม่ได้อยู่ในทริปนี้', FORBIDDEN: 'สิทธิ์ของคุณทำสิ่งนี้ไม่ได้', BAD_TOKEN: 'ต้องล็อกอินใหม่', LOGIN_TIMEOUT: 'ยังไม่ได้ล็อกอิน', GIS_NOT_READY: 'ยังโหลดระบบล็อกอินไม่เสร็จ', WAIT_FOR_OWNER: 'ต้องรอเจ้าของทริปเลือกก่อน 24 ชม.', TRIP_EXISTS: 'มีรหัสทริปนี้แล้ว', BAD_TRIP_ID: 'รหัสทริปต้องเป็นแบบ 2027-04-ชื่อ', TEMPLATE_NOT_FOUND: 'ไม่พบไฟล์ Trip_Template ในโฟลเดอร์', BAD_EMAIL: 'อีเมลไม่ถูกต้อง', BAD_AUDIENCE: 'Client ID ไม่ตรงกับสคริปต์' };
+function errMsg(e) { var c = (e && (e.code || e.message)) || 'ERROR'; return ERR[c] || ('เกิดข้อผิดพลาด: ' + c); }
+
+/* ---------------- local edits & sync ---------------- */
+function base() { return A.T ? A.T.serverTime : null; }
+function tbl(ent) { var d = A.T.data; if (!d[ent]) d[ent] = []; return d[ent]; }
+function applyLocal(op) {
+  var t = tbl(op.entity);
+  if (!op.rowId) { t.push(Object.assign({}, op.value, { id: op.tempId, _local: 1 })); return; }
+  var i = t.findIndex(function (r) { return r.id === op.rowId; });
+  if (i < 0) return;
+  if (op.field === '_delete') t.splice(i, 1); else { t[i][op.field] = op.value; t[i]._local = 1; }
+}
+function saveT() { LS.set('trip.' + A.tripId, A.T); }
+function queue(ops, label) {
+  if (!canE()) { toast('คุณมีสิทธิ์ดูอย่างเดียว'); return; }
+  var ob = outbox();
+  ops.forEach(function (op) { op.opId = uid(); op.baseTs = base(); applyLocal(op); ob.push(op); });
+  setOutbox(ob); saveT();
+  if (label) toast(label);
+  render();
+  clearTimeout(queue.t); queue.t = setTimeout(function () { sync(false); }, 1500);
+}
+function edit(ent, id, changes, label) { queue(Object.keys(changes).map(function (k) { return { entity: ent, rowId: id, field: k, value: changes[k] }; }), label); }
+function addRow(ent, obj, label) { var tid = 'tmp_' + uid(); queue([{ entity: ent, tempId: tid, value: obj }], label); return tid; }
+function delRow(ent, id, label) { queue([{ entity: ent, rowId: id, field: '_delete' }], label); }
+
+function sync(full) {
+  if (A.syncing) return Promise.resolve();
+  if (!navigator.onLine) { render(); return Promise.resolve(); }
+  if (!A.me && !tokValid()) { A.needLogin = true; render(); return Promise.resolve(); }
+  A.syncing = true; A.syncErr = null; render();
+  var p = Promise.resolve();
+  if (full || !A.trips.length || !A.tripId) {
+    p = p.then(function () { return api('listTrips'); }).then(function (l) {
+      A.trips = l.trips; LS.set('trips', l.trips);
+      if (!A.tripId || !l.trips.some(function (t) { return t.tripId === A.tripId; })) { A.tripId = l.nearest; LS.set('tripId', A.tripId); A.T = A.tripId ? LS.get('trip.' + A.tripId, null) : null; }
+    });
+  }
+  return p.then(function () {
+    if (!A.tripId) return;
+    var ob = outbox();
+    var step = Promise.resolve();
+    if (ob.length && A.T && A.T.role !== 'view') {
+      step = api('push', { tripId: A.tripId, ops: ob }).then(function (r) {
+        var map = {}, fails = [];
+        r.results.forEach(function (x) { if (x.tempId && x.rowId) map[x.tempId] = x.rowId; if (!x.ok) fails.push(x.error); });
+        var sent = {}; ob.forEach(function (o) { sent[o.opId] = 1; });
+        var rest = outbox().filter(function (o) { return !sent[o.opId]; }).map(function (o) { if (o.rowId && map[o.rowId]) o.rowId = map[o.rowId]; return o; });
+        setOutbox(rest);
+        if (fails.length) toast('ส่งไม่สำเร็จ ' + fails.length + ' รายการ (' + fails[0] + ')');
+        if (r.results.some(function (x) { return x.conflict; })) toast('มีการแก้ไขชนกับเพื่อน ดูที่ประวัติการแก้ไข');
+      });
+    }
+    return step.then(function () { return api('getTrip', { tripId: A.tripId }); }).then(function (t) {
+      A.T = t;
+      outbox().forEach(applyLocal);
+      saveT();
+      A.syncedAt = Date.now(); LS.set('syncedAt', A.syncedAt);
+    });
+  }).catch(function (e) {
+    A.syncErr = e.code || 'ERROR';
+    if (e.code === 'LOGIN_TIMEOUT' || e.code === 'BAD_TOKEN') A.needLogin = true;
+  }).then(function () { A.syncing = false; render(); });
+}
+window.addEventListener('online', function () { sync(false); });
+window.addEventListener('offline', function () { render(); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden && A.T && Date.now() - A.syncedAt > 60000) sync(false); });
+
+/* ---------------- permissions ---------------- */
+function role() { return A.T ? A.T.role : 'view'; }
+function canE() { return role() === 'owner' || role() === 'edit'; }
+function isO() { return role() === 'owner'; }
+function seeDoc() { return A.T && A.T.seeDocs; }
+
+/* ---------------- view model ---------------- */
+var CAT = { flight: ['เที่ยวบิน', 't-sky', 'pln'], travel: ['เดินทาง', 't-sky', 'trn'], stay: ['ที่พัก', 't-lav', 'bed'], food: ['อาหาร', 't-pea', 'fork'], see: ['เที่ยว', 't-min', 'mtn'], shop: ['ช้อป', 't-pin', 'bag'], onsen: ['ออนเซน', 't-sky', 'hot'] };
+var MS = { B: 'เช้า', L: 'กลางวัน', D: 'เย็น' }, MT = { B: '07:30', L: '12:00', D: '18:30' };
+var CUR = { THB: '฿', JPY: '¥', KRW: '₩', USD: '$', EUR: '€' };
+var VM = null;
+function vm() {
+  var d = A.T.data, tr = d.trip || {};
+  var start = pd(tr.start_date) || new Date(), end = pd(tr.end_date) || start;
+  var n = Math.max(1, Math.round((end - start) / 864e5) + 1);
+  var sch = (d.Schedule || []).map(function (r) { return Object.assign({}, r, { _t: nt(r.time), _day: +r.day || 0 }); });
+  var minDay = sch.some(function (r) { return r._day === 0; }) ? 0 : 1;
+  var days = []; for (var k = minDay; k <= n; k++) days.push(k);
+  function date(k) { return addD(start, k - 1); }
+  var stayBy = {}; (d.Stay || []).forEach(function (s) { var x = pd(s.night_date); if (x) stayBy[ymd(x)] = s; });
+  var nights = []; for (var j = 1; j < n; j++) nights.push({ k: j, date: date(j), s: stayBy[ymd(date(j))] || null });
+  var cityCache = {};
+  function city(k) {
+    if (cityCache[k] !== undefined) return cityCache[k];
+    var s = stayBy[ymd(date(k))], c = '';
+    if (s && s.city) c = s.city;
+    else {
+      var cnt = {}, m = 0; sch.forEach(function (r) { if (r._day === k && r.city) cnt[r.city] = (cnt[r.city] || 0) + 1; });
+      for (var x in cnt) if (cnt[x] > m) { m = cnt[x]; c = x; }
+    }
+    return (cityCache[k] = c);
+  }
+  var rate = +tr.rate_JPY_THB || 0;
+  VM = { d: d, tr: tr, start: start, end: end, n: n, sch: sch, days: days, date: date, stayBy: stayBy, nights: nights, city: city, rate: rate };
+  return VM;
+}
+function hasStay(s) { return s && s.hotel; }
+function items(k) {
+  var a = VM.sch.filter(function (r) { return r._day === k; }).sort(function (x, y) { return (x._t || '99') < (y._t || '99') ? -1 : (x._t || '99') > (y._t || '99') ? 1 : 0; });
+  var prev = VM.stayBy[ymd(VM.date(k - 1))];
+  if (k > 0 && prev && hasStay(prev) && prev.breakfast === 'Y' && !a.some(function (r) { return r.meal === 'B'; })) {
+    a.unshift({ id: '_bf' + k, _t: '07:00', type: 'food', meal: 'B', title: 'อาหารเช้าที่โรงแรม', place: prev.hotel, city: prev.city, _virtual: 1 });
+  }
+  return a;
+}
+function placeOf(x) { return x.place || x.title; }
+function closedOn(p, k) { return p && p.closed_days && String(p.closed_days).indexOf(WDF[VM.date(k).getDay()]) >= 0; }
+function findPlace(name) { var all = (VM.d.Places || []).concat(VM.d.Food || []); return all.filter(function (p) { return p.name && name && (name.indexOf(p.name) >= 0 || p.name.indexOf(name) >= 0); })[0]; }
+function warns(k) {
+  var w = [], it = items(k), last = k === VM.n;
+  if (k >= 1 && k < VM.n && !hasStay(VM.stayBy[ymd(VM.date(k))])) w.push({ t: 'ยังไม่มีที่พักคืนนี้', a: 'gostay', b: 'ไปที่พัก' });
+  if (!it.length) { if (k >= 1) w.push({ t: 'ยังไม่มีแผนของวันนี้', a: 'genday', b: 'Auto ร่าง' }); return w; }
+  if (k >= 1) {
+    var ms = it.map(function (x) { return x.meal || ''; }).join('');
+    (last ? ['B', 'L'] : ['B', 'L', 'D']).forEach(function (m) { if (ms.indexOf(m) < 0) w.push({ t: 'ยังไม่มีมื้อ' + MS[m], a: 'meal', k: m, b: 'เสนอร้าน' }); });
+    if (k > 1 && VM.city(k) && VM.city(k - 1) && VM.city(k) !== VM.city(k - 1) && !it.some(function (x) { return x.type === 'travel' || x.type === 'flight'; }))
+      w.push({ t: 'ย้ายเมืองแต่ยังไม่ระบุการเดินทาง', a: 'addtrn', b: 'เพิ่ม' });
+  }
+  it.forEach(function (x) { if (x.type === 'see' || x.type === 'food') { var p = findPlace(x.title); if (p && closedOn(p, k)) w.push({ t: x.title + ' ปิดวัน' + WDF[VM.date(k).getDay()], a: 'adj', k: x.id, b: 'เสนอที่แทน' }); } });
+  return w;
+}
+function money(a, cu) {
+  a = +a || 0; if (!a) return 'ยังไม่ระบุราคา';
+  var s = (CUR[cu] || (cu ? cu + ' ' : '')) + fmtNum(a);
+  if (cu === 'JPY' && VM.rate && A.ui.disp === 'THB') s += ' <span class="mu">≈ ฿' + fmtNum(Math.round(a * VM.rate)) + '</span>';
+  if (cu === 'THB' && VM.rate && A.ui.disp === 'JPY') s += ' <span class="mu">≈ ¥' + fmtNum(Math.round(a / VM.rate)) + '</span>';
+  return s;
+}
+function toTHB(a, cu) { a = +a || 0; if (cu === 'JPY') return a * VM.rate; if (cu === 'THB' || !cu) return a; return 0; }
+function alerts() {
+  var a = [], d = VM.d;
+  if ((d.Conflicts || []).length) a.push(['mrg', 'มีการแก้ไขขัดแย้ง ' + d.Conflicts.length + ' รายการ', 'gohist']);
+  VM.nights.forEach(function (x) { if (!hasStay(x.s)) a.push(['bed', 'ที่พักยังไม่ครบ คืน ' + dshort(x.date) + (VM.city(x.k) ? ' · ' + VM.city(x.k) : ''), 'gostay']); });
+  var u = VM.nights.filter(function (x) { return hasStay(x.s) && x.s.draft !== 'Y' && x.s.payment_status !== 'paid'; }).length;
+  if (u) a.push(['cash', 'ที่พักยังไม่ได้จ่าย / ยังไม่ระบุ ' + u + ' คืน', 'gostay']);
+  var TS = { booked: 1, no_booking_needed: 1 };
+  (d.Transport || []).forEach(function (t) { if (!TS[t.status]) a.push([t.kind === 'flight' ? 'pln' : t.kind === 'rental_car' ? 'car' : 'trn', t.title + ' · ' + (TSTAT[t.status] || t.status || 'ยังไม่ระบุ'), 'gotrn']); });
+  var e = VM.days.filter(function (k) { return k >= 1 && !items(k).length; }).length;
+  if (e) a.push(['cal', 'Schedule ยังว่าง ' + e + ' วัน', 'goplan']);
+  if (seeDoc() && !(d.Docs || []).some(function (x) { return String(x.category).indexOf('ประกัน') >= 0; })) a.push(['doc', 'ยังไม่มีไฟล์กรมธรรม์ประกัน', 'godoc']);
+  var nd = VM.sch.filter(function (r) { return r.draft === 'Y'; }).length + VM.nights.filter(function (x) { return x.s && x.s.draft === 'Y'; }).length;
+  if (nd) a.push(['spk', 'มีร่างรอยืนยัน ' + nd + ' รายการ', 'goplan']);
+  return a;
+}
+var TSTAT = { booked: 'จองแล้ว', not_booked: 'ยังไม่จอง', price_pending: 'รอราคา', no_booking_needed: 'ไม่ต้องจอง', no_flight_no: 'ยังไม่มีเลขไฟลต์' };
+var PAY = { paid: ['จ่ายแล้ว', 't-min'], unpaid: ['ยังไม่จ่าย', 't-lem'], unknown: ['ยังไม่ระบุการจ่าย', 't-lem'] };
+var ENT = { Schedule: 'Schedule', Stay: 'ที่พัก', Transport: 'การเดินทาง', Places: 'สถานที่', Food: 'ร้านอาหาร', Checklist: 'Checklist', Docs: 'เอกสาร', Members: 'สมาชิก' };
+
+/* ---------------- shared pieces ---------------- */
+function lk(n, c) { return '<a class="btn ghost sm" href="https://www.google.com/maps/search/?api=1&query=' + q(n, c) + '" target="_blank" rel="noopener">' + ic('pin') + 'Maps</a>'; }
+function navl(a, b, c, cls, lab) { return '<a class="btn ' + (cls || 'ghost sm') + '" href="https://www.google.com/maps/dir/?api=1' + (a ? '&origin=' + q(a, c) : '') + '&destination=' + q(b, c) + '" target="_blank" rel="noopener">' + ic('nav') + (lab || 'นำทาง') + '</a>'; }
+function sec(id, icon, tint, title, badge, body, def, badgeCls) {
+  var o = A.ui.col[id] === undefined ? def : A.ui.col[id];
+  return '<div class="card sec" id="sec-' + id + '"><button type="button" data-a="col" data-k="' + id + '" aria-expanded="' + o + '"><span class="ico ' + tint + '">' + ic(icon) + '</span><span class="grow">' + title + '</span>' + (badge !== '' && badge != null ? '<span class="pill ' + (badgeCls || 't-line') + ' num">' + badge + '</span>' : '') + '<span class="chev">' + ic('dn') + '</span></button>' + (o ? '<div class="body">' + body + '</div>' : '') + '</div>';
+}
+function segs(key, opts) { return '<div class="seg" role="group">' + opts.map(function (o) { return '<button type="button" data-a="seg" data-l="' + key + '" data-k="' + o[0] + '" aria-pressed="' + (A.ui[key] === o[0]) + '">' + ic(o[2]) + o[1] + '</button>'; }).join('') + '</div>'; }
+
+/* ---------------- TRIP ---------------- */
+function vTrip() {
+  var tr = VM.tr, dd = Math.ceil((VM.start - new Date().setHours(0, 0, 0, 0)) / 864e5), cities = [];
+  VM.days.forEach(function (k) { var c = VM.city(k); if (c && k >= 1 && cities.indexOf(c) < 0) cities.push(c); });
+  var dest = String(tr.destination || '').split('→')[0].trim() || '✈';
+  var inTrip = dd <= 0 && new Date() <= addD(VM.end, 1);
+  var h = '<div class="card hero"><span class="sun"></span><span class="cloud"></span><div class="route"><span>' + esc(tr.origin || '') + '</span><span class="dash"></span>' + ic('pln') + '<span class="dash"></span><span>' + esc(dest) + '</span></div>' +
+    '<div class="count num">' + (dd > 0 ? dd + ' วัน' : inTrip ? 'เที่ยวอยู่!' : 'จบทริปแล้ว') + '</div><div style="position:relative;font-size:14px">' + (dd > 0 ? 'ก่อนออกเดินทาง · ' : '') + dshort(VM.start) + ' – ' + dshort(VM.end) + '</div>' +
+    '<div class="stats"><div><b class="num">' + VM.n + '</b><span>วัน</span></div><div><b class="num">' + VM.nights.length + '</b><span>คืน</span></div><div><b class="num">' + cities.length + '</b><span>เมือง</span></div><div><b class="num">' + VM.nights.filter(function (x) { return hasStay(x.s) && x.s.draft !== 'Y'; }).length + '/' + VM.nights.length + '</b><span>ที่พัก</span></div></div>' +
+    '<div class="two" style="position:relative">' + (canE() ? '<button type="button" class="btn pri" data-a="auto">' + ic('spk') + 'Auto ร่าง Trip</button>' : '') + '<button type="button" class="btn" data-a="soon" data-k="Export เปิดใช้ในเฟส 5">' + ic('dl') + 'Export</button></div></div>';
+  var au = alerts();
+  h += sec('alert', 'alr', 't-lem', 'สิ่งที่ต้องจัดการ', au.length, au.length ? au.map(function (x) { return '<div class="row">' + ic(x[0]) + '<div class="grow">' + esc(x[1]) + '</div>' + (x[2] ? '<button type="button" class="btn sm" data-a="' + x[2] + '">ดู</button>' : '') + '</div>'; }).join('') : '<div class="mu">ไม่มีเรื่องค้าง</div>', true);
+  var now = new Date(), dl = [];
+  VM.nights.forEach(function (x) { if (x.s && x.s.free_cancel_until) { var t = new Date(String(x.s.free_cancel_until).replace(' ', 'T')); if (t > now) dl.push([t, 'ยกเลิกฟรี ' + x.s.hotel]); } });
+  dl.sort(function (a, b) { return a[0] - b[0]; });
+  h += sec('dl', 'clk', 't-sky', 'เดดไลน์ถัดไป', dl.length, dl.length ? dl.slice(0, 5).map(function (x) { return '<div class="row"><span class="pill t-pin num">' + thd(x[0], { day: 'numeric', month: 'short' }) + '</span><div class="grow">' + esc(x[1]) + '</div></div>'; }).join('') : '<div class="mu">ไม่มีเดดไลน์</div>', false);
+  var CK = (VM.d.Checklist || []).slice(), n = CK.filter(function (c) { return c.done === 'Y'; }).length, p = CK.length ? Math.round(n / CK.length * 100) : 0, g = null, ck = '<div class="prog"><i style="width:' + p + '%"></i></div>';
+  CK.sort(function (a, b) { return String(a.group) < String(b.group) ? -1 : String(a.group) > String(b.group) ? 1 : 0; });
+  CK.forEach(function (c) { if (c.group !== g) { g = c.group; ck += '<div class="mu" style="margin-top:8px;font-weight:600">' + esc(g || 'อื่น ๆ') + '</div>'; } ck += '<label class="chk' + (c.done === 'Y' ? ' on' : '') + '"><input type="checkbox" data-c="' + esc(c.id) + '"' + (c.done === 'Y' ? ' checked' : '') + (canE() ? '' : ' disabled') + '><span>' + esc(c.item) + (c.due_date ? ' <span class="mu">· ' + esc(c.due_date) + '</span>' : '') + '</span></label>'; });
+  if (canE()) ck += '<div class="two" style="margin-top:8px"><input class="in" style="margin:0" id="ckNew" placeholder="เพิ่มรายการ" aria-label="เพิ่มรายการ Checklist"><button type="button" class="btn sm" style="flex:0 0 auto" data-a="ckadd">' + ic('pls') + 'เพิ่ม</button></div>';
+  h += sec('ck', 'chk', 't-min', 'Checklist', n + '/' + CK.length, ck, false);
+  var tl = '';
+  A.trips.forEach(function (t) {
+    var on = t.tripId === A.tripId;
+    tl += '<div class="row"><div class="grow"><h3>' + esc(t.name) + '</h3><div class="mu">' + esc((t.start || '') + (t.end ? ' – ' + t.end : '')) + ' · ' + ({ owner: 'เจ้าของ', edit: 'แก้ไขได้', view: 'ดูอย่างเดียว' }[t.role] || '') + '</div></div>' + (on ? '<span class="pill t-min">กำลังดู</span>' : '<button type="button" class="btn sm" data-a="pick" data-k="' + esc(t.tripId) + '">เปิด</button>') + '<button type="button" class="ibtn" data-a="dup" data-k="' + esc(t.tripId) + '" aria-label="ทำสำเนา ' + esc(t.name) + '">' + ic('cpy') + '</button></div>';
+  });
+  tl += '<button type="button" class="btn full" style="margin-top:8px" data-a="newtrip">' + ic('pls') + 'สร้างทริปใหม่</button>';
+  h += sec('trips', 'lug', 't-lav', 'ทริปทั้งหมด', A.trips.length, tl, false);
+  h += sec('mem', 'usr', 't-sky', 'สมาชิก', (VM.d.Members || []).length, vMem(), false);
+  var cf = (VM.d.Conflicts || []).length;
+  h += sec('hist', 'his', 't-pin', 'ประวัติการแก้ไข', cf ? cf + ' ขัดแย้ง' : '', vHist(), cf > 0, cf ? 't-pin' : '');
+  h += '<div class="card"><div class="row"><div class="av t-sky">' + (A.me && A.me.pic ? '<img src="' + esc(A.me.pic) + '" alt="">' : esc((A.me && A.me.name || '?').charAt(0))) + '</div><div class="grow"><h3>' + esc(A.me ? A.me.name : '') + '</h3><div class="mu">' + esc(A.me ? A.me.email : '') + ' · v' + CFG.VERSION + '</div></div><button type="button" class="btn sm" data-a="signout">' + ic('out') + 'ออก</button></div></div>';
+  h += '<div style="display:flex;justify-content:center;gap:8px"><button type="button" class="btn ghost sm" data-a="colall" data-k="0">ย่อทั้งหมด</button><button type="button" class="btn ghost sm" data-a="colall" data-k="1">ขยายทั้งหมด</button></div>';
+  return h;
+}
+function rowName(ent, id) {
+  var r = (VM.d[ent] || []).filter(function (x) { return x.id === id; })[0];
+  return r ? (r.title || r.hotel || r.name || r.item || r.file_name || id) : id;
+}
+function vHist() {
+  var h = '', online = navigator.onLine;
+  (VM.d.Conflicts || []).forEach(function (c) {
+    h += '<div class="cf"><div style="display:flex;gap:8px;align-items:center"><span class="pill t-pin" style="background:var(--paper)">' + ic('mrg') + 'ขัดแย้ง</span><b class="grow">' + esc(rowName(c.entity, c.row_id)) + '</b></div><div class="mu" style="margin-top:4px">' + esc(ENT[c.entity] || c.entity) + ' · ช่อง ' + esc(c.field) + ' · ตอนนี้แสดงค่าที่ sync ล่าสุดไปก่อน</div><div class="cfv">' +
+      [['A', c.value_a, c.user_a, c.ts_a], ['B', c.value_b, c.user_b, c.ts_b]].map(function (v) { return '<div><span class="mu">' + esc(String(v[2]).split('@')[0]) + ' · ' + esc(v[3]) + '</span><b class="num">' + esc(v[1]) + '</b>' + (c.canResolve ? '<button type="button" class="btn ' + (v[0] === 'A' ? 'pri' : '') + ' sm full" style="margin-top:6px" data-a="cf" data-k="' + esc(c.id) + '" data-l="' + v[0] + '"' + (online ? '' : ' disabled') + '>ใช้ค่านี้</button>' : '') + '</div>'; }).join('') + '</div>' +
+      (c.canResolve ? (isO() ? '' : '<div class="mu" style="margin-top:8px">เจ้าของทริปยังไม่เลือกเกิน 24 ชม. คุณจึงเลือกแทนได้</div>') : '<div class="mu" style="margin-top:8px">' + ic('clk') + ' รอเจ้าของทริปเลือก' + (role() === 'edit' ? ' (ถ้าเกิน 24 ชม. คุณเลือกแทนได้ · ผ่านมา ' + c.ageHours + ' ชม.)' : '') + '</div>') + '</div>';
+  });
+  var ob = outbox();
+  if (ob.length) h += '<div class="note t-lem">' + ic('clk') + '<div class="grow">รอส่งขึ้น Sheet ' + ob.length + ' รายการ</div>' + (navigator.onLine ? '<button type="button" class="btn sm" data-a="sync">ส่งเลย</button>' : '') + '</div>';
+  var hs = (VM.d.History || []).slice().reverse(), batches = [], seen = {};
+  hs.forEach(function (x) { var b = x.batch_id || ('x' + x.ts + x.row_id); if (!seen[b]) { seen[b] = { b: x.batch_id, user: x.user, ts: x.ts, rows: [] }; batches.push(seen[b]); } seen[b].rows.push(x); });
+  batches.slice(0, 15).forEach(function (b) {
+    var r = b.rows[0], desc = b.rows.length > 1 ? 'แก้ ' + b.rows.length + ' รายการ · ' : '';
+    var what = r.action === 'add' ? 'เพิ่ม ' + (ENT[r.entity] || r.entity) + (function () { try { var v = JSON.parse(r.new_value); return ' "' + (v.title || v.hotel || v.name || v.item || '') + '"'; } catch (e) { return ''; } })()
+      : r.action === 'delete' ? 'ลบ ' + (ENT[r.entity] || r.entity) + ' ' + r.row_id
+      : (ENT[r.entity] || r.entity) + ' ' + rowName(r.entity, r.row_id) + ' · ' + r.field + ' → ' + r.new_value;
+    h += '<div class="row"><div class="grow"><div class="two3">' + esc(desc + what) + '</div><div class="mu">' + esc(String(b.user).split('@')[0]) + ' · ' + esc(b.ts) + '</div></div>' + (b.b && canE() && r.entity !== 'Members' ? '<button type="button" class="btn sm" data-a="undo" data-k="' + esc(b.b) + '"' + (navigator.onLine ? '' : ' disabled') + '>' + ic('und') + 'ย้อน</button>' : '') + '</div>';
+  });
+  if (!batches.length && !ob.length) h += '<div class="mu">ยังไม่มีการแก้ไข</div>';
+  return h;
+}
+var AVT = ['t-pin', 't-sky', 't-min', 't-lem', 't-lav'], RN = { owner: 'เจ้าของ', edit: 'แก้ไขได้', view: 'ดูอย่างเดียว' };
+function vMem() {
+  var h = '', on = navigator.onLine;
+  (VM.d.Members || []).forEach(function (m, i) {
+    var me = A.me && String(m.email).toLowerCase() === A.me.email;
+    h += '<div class="row" style="flex-wrap:wrap"><div class="av ' + AVT[i % 5] + '">' + esc(String(m.name || m.email).charAt(0)) + '</div><div class="grow"><h3>' + esc(m.name || m.email) + (me ? ' (คุณ)' : '') + '</h3><div class="mu">' + esc(m.email) + '</div></div>';
+    if (m.role === 'owner') h += '<span class="pill t-min">เจ้าของ</span>';
+    else if (isO()) h += '<select class="in" style="width:auto;margin:0" data-rm="' + esc(m.email) + '" aria-label="สิทธิ์ของ ' + esc(m.name || m.email) + '"' + (on ? '' : ' disabled') + '><option value="edit"' + (m.role === 'edit' ? ' selected' : '') + '>แก้ไขได้</option><option value="view"' + (m.role === 'view' ? ' selected' : '') + '>ดูอย่างเดียว</option></select><label class="chk mu" style="flex:1;padding-left:48px"><input type="checkbox" data-dm="' + esc(m.email) + '"' + (m.see_docs === 'Y' ? ' checked' : '') + (on ? '' : ' disabled') + '><span>เห็นแท็บเอกสาร</span></label><button type="button" class="btn ghost sm" data-a="rmmem" data-k="' + esc(m.email) + '"' + (on ? '' : ' disabled') + '>' + ic('del') + 'เอาออก</button>';
+    else h += '<span class="pill t-line">' + RN[m.role] + '</span>';
+    h += '</div>';
+  });
+  if (isO()) h += '<div class="two" style="margin-top:8px"><input class="in" style="margin:0" id="inv" type="email" inputmode="email" placeholder="อีเมล Google ของเพื่อน" aria-label="อีเมลเพื่อน"><button type="button" class="btn pri" style="flex:0 0 auto" data-a="invite"' + (on ? '' : ' disabled') + '>เชิญ</button></div><div class="mu" style="margin-top:6px">เพื่อนต้องอยู่ใน Test users ของ Google Cloud ด้วยจึงจะล็อกอินได้</div>';
+  return h;
+}
+
+/* ---------------- TODAY ---------------- */
+function todayIdx() { var t = new Date(); t.setHours(0, 0, 0, 0); var k = Math.round((t - VM.start) / 864e5) + 1; return VM.days.indexOf(k) >= 0 ? k : null; }
+function vToday() {
+  var real = todayIdx(), k = real == null ? 1 : real, h = '', nowT = real == null ? (A.ui.simT || '09:00') : pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+  if (real == null) h += '<div class="note t-lem">' + ic('clk') + '<div class="grow">ยังไม่ได้อยู่ในช่วงทริป ตอนนี้แสดง Day 1 เป็นตัวอย่าง เวลา</div></div><div class="filters" style="margin-top:-4px">' + ['09:00', '13:00', '18:00'].map(function (t) { return '<button type="button" class="chip num" data-a="simt" data-k="' + t + '" aria-pressed="' + (nowT === t) + '">' + t + '</button>'; }).join('') + '</div>';
+  var it = items(k), nx = -1;
+  it.forEach(function (x, j) { if (nx < 0 && x.status !== 'done' && x.status !== 'skip' && (!x._t || x._t >= nowT)) nx = j; });
+  if (nx < 0) it.forEach(function (x, j) { if (nx < 0 && x.status !== 'done' && x.status !== 'skip' && !x._virtual) nx = j; });
+  var c = VM.city(k);
+  if (nx >= 0) {
+    var x = it[nx], prev = nx > 0 ? placeOf(it[nx - 1]) : '';
+    h += '<div class="card next"><div class="mu">ถัดไป · ' + (x._t || '–') + ' · ' + (CAT[x.type] || CAT.see)[0] + '</div><h1 style="margin:4px 0">' + esc(x.title) + '</h1><div class="mu">' + esc([x.duration, x.cost_note, x.note].filter(Boolean).join(' · ')) + '</div><div class="two" style="margin-top:16px">' + navl(prev, placeOf(x), c, 'full') + (x._virtual ? '' : '<button type="button" class="btn alt2 full" data-a="done" data-k="' + esc(x.id) + '">' + ic('ok') + 'ไปแล้ว</button>') + '</div></div>';
+  } else h += '<div class="note t-min">' + ic('ok') + 'วันนี้ครบทุกรายการแล้ว</div>';
+  h += '<h2>Day ' + k + ' · ' + esc(c) + '</h2><div class="card" style="padding:6px 16px">';
+  it.forEach(function (x) { var dn = x.status === 'done', cc = CAT[x.type] || CAT.see; h += '<div class="row' + (dn ? ' rdone' : '') + '"><span class="num mu" style="width:40px">' + (x._t || '–') + '</span><span class="ico ' + cc[1] + '" style="width:30px;height:30px;border-radius:50%">' + ic(cc[2]) + '</span><div class="grow"><h3>' + esc(x.title) + '</h3></div>' + (x._virtual ? '' : '<button type="button" class="ibtn" data-a="done" data-k="' + esc(x.id) + '" aria-pressed="' + dn + '" aria-label="' + (dn ? 'ยกเลิกติ๊ก ' : 'ติ๊กว่าไปแล้ว ') + esc(x.title) + '">' + ic(dn ? 'und' : 'ok') + '</button>') + '</div>'; });
+  if (!it.length) h += '<div class="mu" style="padding:10px 0">ยังไม่มีแผน</div>';
+  h += '</div>';
+  var s = VM.stayBy[ymd(VM.date(k))];
+  if (k < VM.n) h += hasStay(s) ? '<h2>คืนนี้</h2><div class="card"><h3>' + esc(s.hotel) + '</h3>' + (s.address ? '<div class="mu">' + esc(s.address) + '</div>' : '') + '<div class="tags">' + (s.breakfast === 'Y' ? '<span class="pill t-pea">' + ic('cof') + 'อาหารเช้า</span>' : '') + (s.onsen === 'Y' ? '<span class="pill t-sky">' + ic('hot') + 'ออนเซน</span>' : '') + (s.booking_no ? '<span class="pill t-line">เลขจอง ' + esc(s.booking_no) + '</span>' : '') + '</div><div class="acts">' + lk(s.address || s.hotel, s.address ? '' : s.city) + '<button type="button" class="btn ghost sm" data-a="taxi" data-k="' + esc(s.id) + '">' + ic('car') + 'ให้คนขับดู</button></div></div>'
+    : '<div class="note t-lem">' + ic('bed') + '<div class="grow">คืนนี้ยังไม่มีที่พัก</div><button type="button" class="btn sm" data-a="gostay">ไปที่พัก</button></div>';
+  return h;
+}
+
+/* ---------------- SCHEDULE ---------------- */
+function vSch() {
+  if (A.ui.day == null || VM.days.indexOf(A.ui.day) < 0) A.ui.day = todayIdx() || (VM.days.indexOf(1) >= 0 ? 1 : VM.days[0]);
+  var k = A.ui.day, h = '<div class="strip" role="group" aria-label="เลือกวัน">';
+  VM.days.forEach(function (j) { var miss = warns(j).length > 0, dt = VM.date(j); h += '<button type="button" class="day" data-a="day" data-k="' + j + '" aria-pressed="' + (j === k) + '" aria-label="Day ' + j + ' ' + dshort(dt) + (miss ? ' มีเรื่องต้องจัดการ' : '') + '"><small>' + wd(dt) + '</small><b class="num">' + dt.getDate() + '</b>' + (miss ? '<span class="dot"></span>' : '') + '</button>'; });
+  h += '</div><div class="dayhead"><div><div class="mu">Day ' + k + ' · ' + dshort(VM.date(k)) + '</div><h1>' + esc(VM.city(k) || '–') + '</h1></div>' + (canE() ? '<button type="button" class="btn ai sm" data-a="genday">' + ic('spk') + 'Auto ร่าง</button>' : '') + '</div>';
+  var w = warns(k);
+  if (w.length) { h += '<button type="button" class="wbar" data-a="wtog" aria-expanded="' + A.ui.wopen + '">' + ic('alr') + '<span class="grow">' + w.length + ' เรื่องต้องจัดการ</span><span class="chev">' + ic('dn') + '</span></button>'; if (A.ui.wopen) h += '<div class="wlist">' + w.map(function (x) { return '<div class="row"><div class="grow">' + esc(x.t) + '</div>' + (canE() || x.a === 'gostay' ? '<button type="button" class="btn sm" data-a="' + x.a + '" data-k="' + esc(x.k || '') + '">' + x.b + '</button>' : '') + '</div>'; }).join('') + '</div>'; }
+  else if (k >= 1) h += '<div class="note t-min">' + ic('ok') + 'ครบแล้ว: มีที่พัก กินครบ และระบุการเดินทาง</div>';
+  var c = VM.city(k);
+  if (A.ui.meal) {
+    var fs = (VM.d.Food || []).filter(function (p) { return cityMatch(p.city, c) && !VM.sch.some(function (x) { return x._day === k && x.title === p.name; }); });
+    h += '<div class="card"><div class="dh"><h3>ร้านสำหรับมื้อ' + MS[A.ui.meal] + '</h3><button type="button" class="ibtn" data-a="mealx" aria-label="ปิด">' + ic('x') + '</button></div>' + (fs.length ? fs.map(function (p) { return '<div class="alt"><div><h3>' + esc(p.name) + '</h3><div class="mu">' + esc(p.subcategory || '') + '</div></div><button type="button" class="btn pri sm" data-a="mealadd" data-k="' + esc(p.id) + '">ใส่</button></div>'; }).join('') : '<div class="mu">ยังไม่มีร้านใน ' + esc(c) + ' ที่เก็บไว้</div>') + '<button type="button" class="btn ai full" style="margin-top:8px" data-a="soon" data-k="ค้นจากเน็ตเปิดใช้ในเฟส 4">' + ic('spk') + 'ค้นเพิ่มจากเน็ต</button></div>';
+  }
+  var it = items(k);
+  if (!it.length) return h + '<div class="empty"><h3>ยังไม่มีแผนวันนี้</h3><div class="mu">กด Auto ร่าง ให้แอปเติมจากที่เก็บไว้ หรือกด ＋ เพื่อเพิ่มเอง</div></div>';
+  var cfl = {}; (VM.d.Conflicts || []).forEach(function (x) { if (x.entity === 'Schedule') cfl[x.row_id] = x; });
+  h += '<div class="tl">';
+  it.forEach(function (x, j) {
+    var cc = CAT[x.type] || CAT.see, op = A.ui.open === x.id, cf = cfl[x.id], tg = x.type === 'food' && x.meal ? 'มื้อ' + MS[x.meal] : cc[0];
+    h += '<div class="stop' + (x.draft === 'Y' ? ' draft' : '') + (x.status === 'done' ? ' done' : '') + '"><div class="tm num">' + (x._t || '–') + '</div><div class="rail"><span class="dotc ' + cc[1] + '">' + ic(cc[2]) + '</span></div><div><button type="button" class="rowb" data-a="open" data-k="' + esc(x.id) + '" aria-expanded="' + op + '"><span class="nm">' + esc(x.title) + '</span>' + (x.draft === 'Y' ? '<span class="pill t-lav">ร่าง</span>' : '') + (cf ? '<span class="pill t-pin">ขัดแย้ง</span>' : '') + (x._local ? '<span class="pill t-lem" title="รอส่ง">•</span>' : '') + '<span class="chev mu">' + ic('dn') + '</span></button>';
+    if (op) {
+      h += '<div class="det"><div class="tags" style="margin-top:0"><span class="pill ' + cc[1] + '">' + tg + '</span>' + (x._virtual ? '<button type="button" class="pill t-lav" data-a="gostay">' + ic('lnk') + 'จากที่พัก</button>' : '') + (x.duration ? '<span class="pill t-line">' + esc(x.duration) + '</span>' : '') + '</div>';
+      var info = [x.place && x.place !== x.title ? x.place : '', x.cost_note, x.note].filter(Boolean).join(' · ');
+      if (info) h += '<div class="mu" style="margin-top:6px">' + esc(info) + '</div>';
+      if (cf) h += '<div class="note t-pin" style="margin:8px 0 0">' + ic('mrg') + '<div class="grow">' + esc(String(cf.user_a).split('@')[0]) + ' ' + esc(cf.value_a) + ' · ' + esc(String(cf.user_b).split('@')[0]) + ' ' + esc(cf.value_b) + '</div><button type="button" class="btn sm" data-a="gohist">ดู</button></div>';
+      h += '<div class="acts">' + (x.draft === 'Y' && canE() ? '<button type="button" class="btn pri sm" data-a="drok" data-k="' + esc(x.id) + '">' + ic('ok') + 'ยืนยัน</button>' : '') + lk(placeOf(x), c) + (j > 0 ? navl(placeOf(it[j - 1]), placeOf(x), c, null, 'นำทางจากจุดก่อน') : '') + (x.link ? '<a class="btn ghost sm" href="' + esc(x.link) + '" target="_blank" rel="noopener">' + ic('lnk') + 'ลิงก์</a>' : '');
+      if (canE() && !x._virtual) {
+        if (x.type === 'see' || x.type === 'food') h += '<button type="button" class="btn ghost sm" data-a="adj" data-k="' + esc(x.id) + '">' + ic('ref') + 'ปรับแผน</button>';
+        h += '<button type="button" class="btn ghost sm" data-a="editact" data-k="' + esc(x.id) + '">' + ic('pen') + 'แก้ไข</button><button type="button" class="btn ghost sm" data-a="delact" data-k="' + esc(x.id) + '">' + ic('del') + 'ลบ</button>';
+      }
+      h += '</div>';
+      if (A.ui.adj === x.id) {
+        var src = x.type === 'food' ? (VM.d.Food || []) : (VM.d.Places || []);
+        var alts = src.filter(function (p) { return cityMatch(p.city, c) && !it.some(function (y) { return y.title === p.name; }); });
+        h += '<div class="panel"><div class="mu">เสนอแทน · เมืองเดียวกัน · จากข้อมูลในเครื่อง</div>' + (alts.length ? alts.map(function (p) { var cl = closedOn(p, k); return '<div class="alt"><div><h3>' + esc(p.name) + '</h3><div class="mu">' + esc(p.subcategory || '') + (cl ? ' · ปิดวันนี้' : '') + '</div></div><button type="button" class="btn sm' + (cl ? '' : ' pri') + '" data-a="rep" data-k="' + esc(p.id) + '" data-l="' + esc(x.id) + '"' + (cl ? ' disabled' : '') + '>เปลี่ยน</button></div>'; }).join('') : '<div class="mu">ไม่มีตัวเลือกในเครื่อง</div>') + '<button type="button" class="btn ai full" style="margin-top:8px" data-a="soon" data-k="ค้นจากเน็ตเปิดใช้ในเฟส 4">' + ic('spk') + 'ค้นเพิ่มจากเน็ต</button></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div></div>';
+  });
+  return h + '</div>';
+}
+function cityMatch(a, b) { a = String(a || '').toLowerCase(); b = String(b || '').toLowerCase(); if (!a || !b) return false; return a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0 || a.split(/[\s,\/]+/).some(function (w) { return w.length > 3 && b.indexOf(w) >= 0; }); }
+
+/* ---------------- STAY / TRANSPORT ---------------- */
+var SF = [['all', 'ทั้งหมด'], ['unpaid', 'ยังไม่จ่าย'], ['empty', 'ยังว่าง'], ['nocx', 'ยกเลิกไม่ได้'], ['draft', 'ร่าง']];
+function sfOk(x, f) { var s = x.s; if (f === 'unpaid') return hasStay(s) && s.draft !== 'Y' && s.payment_status !== 'paid'; if (f === 'empty') return !hasStay(s); if (f === 'nocx') return hasStay(s) && /no |non-ref|ไม่ได้|no cancel/i.test(String(s.cancel_policy || '')); if (f === 'draft') return !!(s && s.draft === 'Y'); return true; }
+function vStay() {
+  var tot = 0, paid = 0, bk = 0;
+  VM.nights.forEach(function (x) { var s = x.s; if (hasStay(s) && s.draft !== 'Y') { bk++; tot += toTHB(s.amount, s.currency); if (s.payment_status === 'paid') paid++; } });
+  var h = '<div class="grid2"><div class="stat t-sky"><span>รวมค่าที่พัก</span><b class="num">≈ ' + (A.ui.disp === 'JPY' && VM.rate ? '¥' + fmtNum(Math.round(tot / VM.rate)) : '฿' + fmtNum(Math.round(tot))) + '</b></div><div class="stat t-min"><span>จ่ายแล้ว</span><b class="num">' + paid + '/' + bk + ' คืน</b></div></div>';
+  h += '<div class="filters">' + SF.map(function (f) { var cnt = VM.nights.filter(function (x) { return sfOk(x, f[0]); }).length; return '<button type="button" class="chip" data-a="sf" data-k="' + f[0] + '" aria-pressed="' + (A.ui.sf === f[0]) + '">' + f[1] + ' <span class="num">' + cnt + '</span></button>'; }).join('') + '</div>';
+  var rows = '', shown = 0;
+  VM.nights.forEach(function (x) {
+    if (!sfOk(x, A.ui.sf)) return; shown++;
+    var s = x.s, key = 'n' + x.k, op = A.ui.open === key, pd2 = PAY[(s && s.payment_status) || 'unknown'] || PAY.unknown, has = hasStay(s);
+    rows += '<div class="nrow"><button type="button" class="rowb" data-a="open" data-k="' + key + '" aria-expanded="' + op + '"><span class="date ' + (has ? (s.draft === 'Y' ? 't-lav' : 't-sky') : 't-lem') + '"><b class="num">' + x.date.getDate() + '</b><small>' + wd(x.date) + '</small></span><span class="grow"><span class="nm" style="display:block">' + (has ? esc(s.hotel) : 'ยังไม่มีที่พัก') + '</span><span class="mu">' + esc(VM.city(x.k)) + (has && s.draft !== 'Y' && s.amount ? ' · <span class="num">' + (CUR[s.currency] || '') + fmtNum(s.amount) + '</span>' : '') + (s && s.draft === 'Y' ? ' · ร่าง' : '') +
+      (has && s.draft !== 'Y' ? '<span class="mini"><span class="' + pd2[1] + '" title="' + pd2[0] + '">' + ic('cash') + '</span>' + (s.breakfast === 'Y' ? '<span class="t-pea" title="อาหารเช้า">' + ic('cof') + '</span>' : '') + (s.onsen === 'Y' ? '<span class="t-sky" title="ออนเซน">' + ic('hot') + '</span>' : '') + '</span>' : '') + '</span></span><span class="chev mu">' + ic('dn') + '</span></button>';
+    if (op) {
+      rows += '<div class="det" style="padding-left:62px">';
+      if (has) {
+        rows += '<div class="mu">' + esc(VM.city(x.k)) + ' · <span class="num">' + money(s.amount, s.currency) + '</span>' + (s.agency ? ' · ' + esc(s.agency) : '') + (s.booking_no ? ' · เลขจอง ' + esc(s.booking_no) : '') + '</div>';
+        rows += '<div class="tags">' + (s.draft === 'Y' ? '<span class="pill t-lav">ร่าง · ยังไม่ได้จอง</span>' : (canE() ? '<button type="button" class="pill ' + pd2[1] + '" data-a="pay" data-k="' + esc(s.id) + '" aria-label="สถานะการจ่าย ' + pd2[0] + ' กดเพื่อเปลี่ยน">' + ic('cash') + pd2[0] + '</button>' : '<span class="pill ' + pd2[1] + '">' + pd2[0] + '</span>') + (s.cancel_policy ? '<span class="pill ' + (/no |non-ref|ไม่ได้|no cancel/i.test(s.cancel_policy) ? 't-pin' : 't-line') + '">' + esc(s.cancel_policy) + '</span>' : '') + (s.free_cancel_until ? '<span class="pill t-line">ยกเลิกฟรีถึง ' + esc(s.free_cancel_until) + '</span>' : '')) + '</div>';
+        rows += '<div class="tags">' + (s.breakfast === 'Y' ? '<button type="button" class="pill t-pea" data-a="gobf" data-k="' + (x.k + 1) + '">' + ic('cof') + 'อาหารเช้า → Day ' + (x.k + 1) + '</button>' : '<span class="pill t-line">ไม่มีอาหารเช้า</span>') + (s.onsen === 'Y' ? '<span class="pill t-sky">' + ic('hot') + 'ออนเซน</span>' : '') + (s.dinner === 'Y' ? '<span class="pill t-lem">' + ic('bnt') + 'อาหารเย็น</span>' : '') + '</div>';
+        if (s.note) rows += '<div class="mu" style="margin-top:6px">' + esc(s.note) + '</div>';
+        rows += '<div class="acts">' + (s.draft === 'Y' && canE() ? '<button type="button" class="btn pri sm" data-a="edit" data-k="' + x.k + '">' + ic('ok') + 'จองแล้ว ใส่รายละเอียด</button>' : '') + lk(s.address || s.hotel, s.address ? '' : VM.city(x.k)) + (s.link ? '<a class="btn ghost sm" href="' + esc(s.link) + '" target="_blank" rel="noopener">' + ic('lnk') + 'ใบจอง</a>' : '') + (canE() && s.draft !== 'Y' ? '<button type="button" class="btn ghost sm" data-a="edit" data-k="' + x.k + '">' + ic('pen') + 'แก้ไข</button>' : '') + '</div>';
+      } else {
+        rows += '<div class="mu">เมืองจาก Schedule: ' + esc(VM.city(x.k) || '–') + (s && s.note ? ' · ' + esc(s.note) : '') + '</div>' + (canE() ? '<div class="acts" style="margin-left:0"><button type="button" class="btn sm" data-a="edit" data-k="' + x.k + '">' + ic('pls') + 'เพิ่มที่พัก</button><button type="button" class="btn ai sm" data-a="soon" data-k="ค้นที่พักจากเน็ตเปิดใช้ในเฟส 4">' + ic('spk') + 'Suggestion</button></div>' : '');
+      }
+      rows += '</div>';
+    }
+    rows += '</div>';
+  });
+  h += '<div class="card" style="padding:4px 12px">' + (shown ? rows : '<div class="empty" style="margin:10px 0"><div class="mu">ไม่มีคืนที่ตรงกับตัวกรองนี้</div></div>') + '</div>';
+  if (VM.rate) h += '<div class="filters" style="justify-content:center;margin-top:4px"><span class="mu" style="align-self:center">แสดงราคาเป็น</span>' + ['THB', 'JPY'].map(function (c) { return '<button type="button" class="chip" data-a="disp" data-k="' + c + '" aria-pressed="' + (A.ui.disp === c) + '">' + CUR[c] + ' ' + c + '</button>'; }).join('') + '</div><div class="mu" style="text-align:center">เรท ¥1 = ฿' + VM.rate + ' (แก้ได้ในชีต Trip)</div>';
+  return h;
+}
+function vTrn() {
+  var T = VM.d.Transport || [];
+  if (!T.length) return '<div class="empty"><h3>ยังไม่มีการเดินทาง</h3><div class="mu">กด ＋ เพื่อเพิ่มเที่ยวบิน รถเช่า หรือรถไฟ</div></div>';
+  return '<div class="card" style="padding:4px 12px">' + T.map(function (t) {
+    var ok = t.status === 'booked' || t.status === 'no_booking_needed', key = 't' + t.id, op = A.ui.open === key, icn = t.kind === 'flight' ? 'pln' : t.kind === 'rental_car' ? 'car' : 'trn';
+    return '<div class="nrow"><button type="button" class="rowb" data-a="open" data-k="' + key + '" aria-expanded="' + op + '"><span class="ico t-sky">' + ic(icn) + '</span><span class="grow"><span class="nm" style="display:block">' + esc(t.title) + '</span><span class="mu">' + esc(t.start || '') + ' · ' + esc(TSTAT[t.status] || t.status || '') + '</span></span>' + (ok ? '<span class="pill t-min">' + ic('ok') + '</span>' : '<span class="pill t-lem">' + ic('alr') + '</span>') + '<span class="chev mu">' + ic('dn') + '</span></button>' +
+      (op ? '<div class="det" style="padding-left:56px"><div class="mu num">' + esc((t.from || '') + ' → ' + (t.to || '')) + '</div><div class="mu num">' + esc(t.start || '') + (t.end ? ' → ' + esc(t.end) : '') + '</div>' + (t.booking_no ? '<div class="mu">เลขจอง ' + esc(t.booking_no) + '</div>' : '') + (t.note ? '<div class="note t-lem" style="margin:8px 0 0">' + ic('alr') + esc(t.note) + '</div>' : '') +
+        '<div class="acts">' + (t.link ? '<a class="btn ghost sm" href="' + esc(t.link) + '" target="_blank" rel="noopener">' + ic('lnk') + 'ลิงก์</a>' : '') + (canE() ? '<select class="in" style="width:auto;margin:0 0 0 10px" data-ts="' + esc(t.id) + '" aria-label="สถานะ">' + Object.keys(TSTAT).map(function (s) { return '<option value="' + s + '"' + (t.status === s ? ' selected' : '') + '>' + TSTAT[s] + '</option>'; }).join('') + '</select>' : '') + '</div></div>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+
+/* ---------------- EXPLORE ---------------- */
+var STY = { see: ['ธรรมชาติ/วิว', 'วัด/ศาลเจ้า/ประวัติศาสตร์', 'พิพิธภัณฑ์/ศิลปะ', 'ช้อปปิ้ง/ตลาด', 'ออนเซน/สปา', 'คาเฟ่/จุดถ่ายรูป', 'ไนท์ไลฟ์', 'ครอบครัว/เด็ก', 'ในร่ม (วันฝนตก)', 'ใกล้ที่พัก'], food: ['อาหารท้องถิ่นขึ้นชื่อ', 'ตลาด/สตรีทฟู้ด', 'ซีฟู้ด', 'ปิ้งย่าง/เนื้อ', 'เส้น/ราเมง', 'คาเฟ่/ของหวาน', 'บาร์/อิซากายะ', 'มังสวิรัติ/ฮาลาล', 'ไม่ต้องจอง', 'เปิดดึก'] };
+function vExp() {
+  var kind = A.ui.exp, L = kind === 'see' ? (VM.d.Places || []) : (VM.d.Food || []), h = segs('exp', [['see', 'เที่ยว', 'mtn'], ['food', 'กิน', 'fork']]), tint = kind === 'see' ? 't-min' : 't-pea';
+  if (canE()) {
+    var sty = LS.get('sty', {}), b = '<div class="filters wrap" style="margin:4px 0 0;padding:0">' + STY[kind].map(function (s) { return '<button type="button" class="chip" data-a="sty" data-k="' + esc(s) + '" aria-pressed="' + !!sty[s] + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+    b += '<button type="button" class="btn ai full" style="margin-top:12px" data-a="soon" data-k="Generate Suggestion เปิดใช้ในเฟส 4 · ความชอบที่เลือกจะถูกเก็บไว้ใช้">' + ic('spk') + 'Generate Suggestion</button>';
+    h += sec('sty' + kind, 'spk', 't-lav', 'ความชอบ & Generate', '', b, false);
+  }
+  var subs = ['ทั้งหมด']; L.forEach(function (p) { if (p.subcategory && subs.indexOf(p.subcategory) < 0) subs.push(p.subcategory); }); if (subs.indexOf(A.ui.sub) < 0) A.ui.sub = 'ทั้งหมด';
+  h += '<div class="filters">' + subs.map(function (s) { return '<button type="button" class="chip" data-a="sub" data-k="' + esc(s) + '" aria-pressed="' + (A.ui.sub === s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
+  var cities = []; L.forEach(function (p) { if (cities.indexOf(p.city || '–') < 0) cities.push(p.city || '–'); });
+  var any = 0;
+  cities.forEach(function (c) {
+    var rows = L.filter(function (p) { return (p.city || '–') === c && (A.ui.sub === 'ทั้งหมด' || p.subcategory === A.ui.sub); }); if (!rows.length) return; any = 1;
+    var days = VM.days.filter(function (k) { return k >= 1 && cityMatch(VM.city(k), c); });
+    h += '<div class="cityh">' + ic('pin') + '<span class="grow">' + esc(c) + '</span><span class="mu">' + (days.length ? 'Day ' + days.join(', ') + ' · ' : '') + rows.length + ' ที่</span></div><div class="card" style="padding:2px 12px">' + rows.map(function (p) {
+      return '<div class="place"><span class="ico ' + tint + '">' + ic(kind === 'see' ? 'mtn' : 'fork') + '</span><div class="grow"><h3 class="two3">' + esc(p.name) + '</h3><div class="mu two2">' + esc([p.subcategory, p.description, p.price_note, p.closed_days ? 'ปิดวัน' + p.closed_days : ''].filter(Boolean).join(' · ')) + '</div></div><a class="ibtn" href="' + (p.link && /maps/.test(p.link) ? esc(p.link) : 'https://www.google.com/maps/search/?api=1&query=' + q(p.name, p.city)) + '" target="_blank" rel="noopener" aria-label="เปิด ' + esc(p.name) + ' ใน Google Maps">' + ic('pin') + '</a>' + (canE() ? '<button type="button" class="ibtn" style="background:var(--sky);color:var(--sky-i)" data-a="addp" data-k="' + esc(p.id) + '" aria-label="ใส่ ' + esc(p.name) + ' ใน Schedule">' + ic('pls') + '</button>' : '') + '</div>';
+    }).join('') + '</div>';
+  });
+  if (!any) h += '<div class="empty"><h3>ยังไม่มีรายการ</h3><div class="mu">กด ＋ เพื่อเพิ่มเอง หรือรอ Generate Suggestion ในเฟส 4</div></div>';
+  return h;
+}
+
+/* ---------------- DOCS ---------------- */
+var DOCCAT = ['01 เอกสารเดินทาง', '02 เที่ยวบิน', '03 ที่พัก', '04 รถเช่า/ขนส่ง', '05 ทัวร์/ตั๋วเข้าชม', '06 ประกัน', '07 อื่น ๆ'];
+function vDoc() {
+  var D = VM.d.Docs || [], h = '<div class="note t-lav">' + ic('fld') + '<div class="grow">การแนบไฟล์ขึ้น Drive และเก็บไฟล์ไว้ดูออฟไลน์จะเปิดใช้ในเฟส 5 ตอนนี้แสดงรายการไฟล์จากชีต Docs</div></div>';
+  DOCCAT.forEach(function (c, i) {
+    var f = D.filter(function (x) { return x.category === c; }), b = f.length ? f.map(function (x) { return '<div class="row">' + ic('doc') + '<div class="grow"><div style="word-break:break-word">' + esc(x.file_name) + '</div><div class="mu">' + esc(x.note || '') + '</div></div>' + (x.drive_file_id ? '<a class="btn sm" href="https://drive.google.com/file/d/' + esc(x.drive_file_id) + '/view" target="_blank" rel="noopener">เปิด</a>' : '') + '</div>'; }).join('') : '<div class="mu">ยังไม่มีไฟล์</div>';
+    h += sec('doc' + i, 'fld', ['t-sky', 't-sky', 't-lav', 't-min', 't-lem', 't-pin', 't-line'][i], esc(c.replace(/^\d+ /, '')), String(f.length), b, i === 0 || i === 5);
+  });
+  var jp = String(VM.tr.country || '').toLowerCase().indexOf('japan') >= 0;
+  h += '<div class="card"><div class="dh"><h3>ฉุกเฉิน' + (VM.tr.country ? ' · ' + esc(VM.tr.country) : '') + '</h3>' + ic('sos') + '</div>' + (jp ? '<div class="row"><div class="grow">ตำรวจ</div><a class="btn sm num" href="tel:110">110</a></div><div class="row"><div class="grow">รถพยาบาล / ดับเพลิง</div><a class="btn sm num" href="tel:119">119</a></div>' : '') + '<div class="row"><div class="grow mu">สถานทูต / เบอร์ประกัน</div><span class="mu">ใส่ในชีต Trip (เฟส 5)</span></div></div>';
+  return h;
+}
+
+/* ---------------- AUTO DRAFT ---------------- */
+function buildDrafts(only) {
+  var out = [], used = {};
+  function u(n) { return used[n] || VM.sch.some(function (r) { return r.title === n; }); }
+  VM.days.forEach(function (k) {
+    if (k < 1 || (only != null && k !== only)) return;
+    var c = VM.city(k), it = items(k);
+    if (k < VM.n && !hasStay(VM.stayBy[ymd(VM.date(k))])) out.push({ k: 'stay', d: k, n: 'ที่พักใน ' + (c || '?'), s: 'ต้องค้นจากเน็ต (เฟส 4) หรือเพิ่มเองในหน้าจอง', ok: 0 });
+    if (!it.length) {
+      var ps = (VM.d.Places || []).filter(function (p) { return cityMatch(p.city, c) && !u(p.name) && !closedOn(p, k); }).slice(0, 2);
+      if (ps.length) ps.forEach(function (p, j) { used[p.name] = 1; out.push({ k: 'see', d: k, t: j ? '14:00' : '10:00', n: p.name, s: [p.subcategory, p.description].filter(Boolean).join(' · '), ok: 1 }); });
+      else out.push({ k: 'see', d: k, n: 'สถานที่เที่ยวใน ' + (c || '?'), s: 'ไม่มีข้อมูลในเครื่อง', ok: 0 });
+    }
+    var ms = it.map(function (x) { return x.meal || ''; }).join('');
+    (k === VM.n ? ['B', 'L'] : ['B', 'L', 'D']).forEach(function (m) {
+      if (ms.indexOf(m) >= 0) return;
+      var f = (VM.d.Food || []).filter(function (p) { return cityMatch(p.city, c) && !u(p.name); })[0];
+      if (f) { used[f.name] = 1; out.push({ k: 'food', d: k, m: m, t: MT[m], n: f.name, s: 'มื้อ' + MS[m] + ' · ' + (f.subcategory || ''), ok: 1 }); }
+      else out.push({ k: 'food', d: k, m: m, n: 'ร้านมื้อ' + MS[m] + ' ใน ' + (c || '?'), s: 'ไม่มีข้อมูลในเครื่อง', ok: 0 });
+    });
+  });
+  out.forEach(function (x, j) { x.id = j; x.sel = !!x.ok; });
+  return out;
+}
+function dlgAuto() {
+  var a = A.dlg.a, L = a.list, ok = L.filter(function (x) { return x.ok; }).length, net = L.length - ok, sel = L.filter(function (x) { return x.sel; }).length;
+  var h = '<div class="dh"><h1 style="font-size:20px">Auto ร่าง' + (a.day != null ? ' Day ' + a.day : ' Trip') + '</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div><div class="mu">แอปหาช่องที่ยังว่าง แล้วเติมจากสถานที่และร้านที่เก็บไว้ในเครื่อง ทุกรายการจะติดป้าย "ร่าง" จนกว่าคุณจะกดยืนยัน</div><div class="grid2" style="margin:12px 0"><div class="stat t-min"><span>เติมได้เลย</span><b class="num">' + ok + '</b></div><div class="stat t-lem"><span>ต้องค้นจากเน็ต</span><b class="num">' + net + '</b></div></div>';
+  if (!L.length) h += '<div class="note t-min">' + ic('ok') + 'ไม่มีช่องว่างแล้ว</div>';
+  var dd = -1;
+  L.forEach(function (x) {
+    if (x.d !== dd) { dd = x.d; h += '<div style="font-weight:700;margin-top:12px">Day ' + x.d + ' · ' + dshort(VM.date(x.d)) + ' · ' + esc(VM.city(x.d)) + '</div>'; }
+    var c = CAT[x.k] || CAT.see;
+    h += '<label class="chk" style="' + (x.ok ? '' : 'opacity:.55') + '"><input type="checkbox" data-au="' + x.id + '"' + (x.sel ? ' checked' : '') + (x.ok ? '' : ' disabled') + '><span class="ico ' + c[1] + '" style="width:30px;height:30px;border-radius:50%">' + ic(c[2]) + '</span><span><b style="font-weight:600">' + (x.t ? x.t + ' · ' : '') + esc(x.n) + '</b><br><span class="mu">' + esc(x.s) + '</span></span></label>';
+  });
+  return h + '<button type="button" class="btn pri full" style="margin-top:12px" data-a="autoapply"' + (sel ? '' : ' disabled') + '>ใส่ร่างที่เลือก (' + sel + ')</button>';
+}
+
+/* ---------------- ADD / EDIT dialogs ---------------- */
+var CATN = { act: 'กิจกรรม', see: 'สถานที่', food: 'ร้านอาหาร', trn: 'การเดินทาง', stay: 'ที่พัก', ck: 'Checklist' };
+var TYPES = [['see', 'เที่ยว'], ['food', 'อาหาร'], ['shop', 'ช้อป'], ['onsen', 'ออนเซน'], ['travel', 'เดินทาง'], ['flight', 'เที่ยวบิน'], ['stay', 'ที่พัก']];
+function opt(list, v) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(v) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
+function dayOpts(v) { return VM.days.map(function (k) { return [k, 'Day ' + k + ' · ' + dshort(VM.date(k)) + (VM.city(k) ? ' · ' + VM.city(k) : '')]; }); }
+function dlgAdd() {
+  var m = A.dlg.m, v = m.v, h = '<div class="dh"><h1 style="font-size:20px">' + (m.editId ? 'แก้ไข' : 'เพิ่ม') + ' · ' + CATN[m.cat] + '</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div>';
+  if (!m.editId && !m.lock) h += '<div class="filters wrap" style="margin:0 0 8px;padding:0">' + ['act', 'stay', 'trn', 'see', 'food', 'ck'].map(function (c) { return '<button type="button" class="chip" data-a="mcat" data-k="' + c + '" aria-pressed="' + (m.cat === c) + '">' + CATN[c] + '</button>'; }).join('') + '</div>';
+  if (!m.editId && m.cat !== 'ck') h += '<div class="seg" role="group"><button type="button" data-a="soon" data-k="อ่านใบจอง/ภาพหน้าจอเปิดใช้ในเฟส 4" aria-pressed="false">' + ic('clip') + 'แนบไฟล์</button><button type="button" data-a="soon" data-k="พูดเพื่อกรอกเปิดใช้ในเฟส 4" aria-pressed="false">' + ic('mic') + 'พูด</button><button type="button" aria-pressed="true">' + ic('pen') + 'กรอกเอง</button></div>';
+  if (m.cat === 'stay') {
+    h += '<label class="f">คืนวันที่<select class="in" data-f="night"' + (m.editId ? ' disabled' : '') + '>' + opt(VM.nights.map(function (x) { return [ymd(x.date), dshort(x.date) + ' · ' + (VM.city(x.k) || '')]; }), v.night) + '</select></label>' +
+      '<label class="f">โรงแรม<input class="in" data-f="hotel" value="' + esc(v.hotel) + '"></label><label class="f">เมือง<input class="in" data-f="city" value="' + esc(v.city) + '"></label><label class="f">ที่อยู่ (ใช้ให้คนขับดู)<input class="in" data-f="address" value="' + esc(v.address) + '"></label>' +
+      '<div class="two"><label class="f">ราคา<input class="in num" type="number" min="0" step="any" inputmode="decimal" data-f="amount" value="' + esc(v.amount) + '"></label><label class="f">สกุลเงิน<select class="in" data-f="currency">' + opt([['THB', 'THB'], ['JPY', 'JPY'], ['KRW', 'KRW'], ['USD', 'USD'], ['EUR', 'EUR']], v.currency) + '</select></label></div>' +
+      '<div class="cks"><label><input type="checkbox" data-f="breakfast"' + (v.breakfast === 'Y' ? ' checked' : '') + '>อาหารเช้า</label><label><input type="checkbox" data-f="onsen"' + (v.onsen === 'Y' ? ' checked' : '') + '>ออนเซน</label><label><input type="checkbox" data-f="dinner"' + (v.dinner === 'Y' ? ' checked' : '') + '>อาหารเย็น</label></div>' +
+      '<label class="f">เงื่อนไขยกเลิก<input class="in" data-f="cancel_policy" value="' + esc(v.cancel_policy) + '"></label><div class="two"><label class="f">ยกเลิกฟรีถึง<input class="in" type="datetime-local" data-f="free_cancel_until" value="' + esc(String(v.free_cancel_until || '').replace(' ', 'T').slice(0, 16)) + '"></label><label class="f">การจ่าย<select class="in" data-f="payment_status">' + opt([['unknown', 'ยังไม่ระบุ'], ['unpaid', 'ยังไม่จ่าย'], ['paid', 'จ่ายแล้ว']], v.payment_status) + '</select></label></div>' +
+      '<div class="two"><label class="f">Agency<input class="in" data-f="agency" value="' + esc(v.agency) + '"></label><label class="f">เลขจอง<input class="in" data-f="booking_no" value="' + esc(v.booking_no) + '"></label></div><label class="f">ลิงก์ใบจอง<input class="in" type="url" data-f="link" value="' + esc(v.link) + '"></label><label class="f">หมายเหตุ<input class="in" data-f="note" value="' + esc(v.note) + '"></label>';
+  } else if (m.cat === 'trn') {
+    h += '<label class="f">ประเภท<select class="in" data-f="kind">' + opt([['flight', 'เที่ยวบิน'], ['rental_car', 'รถเช่า'], ['train', 'รถไฟ'], ['bus', 'รถบัส'], ['ferry', 'เรือ'], ['other', 'อื่น ๆ']], v.kind) + '</select></label><label class="f">ชื่อ / เลขเที่ยว<input class="in" data-f="title" value="' + esc(v.title) + '"></label>' +
+      '<div class="two"><label class="f">จาก<input class="in" data-f="from" value="' + esc(v.from) + '"></label><label class="f">ถึง<input class="in" data-f="to" value="' + esc(v.to) + '"></label></div><div class="two"><label class="f">ออก<input class="in" type="datetime-local" data-f="start" value="' + esc(v.start) + '"></label><label class="f">ถึง/คืน<input class="in" type="datetime-local" data-f="end" value="' + esc(v.end) + '"></label></div>' +
+      '<div class="two"><label class="f">สถานะ<select class="in" data-f="status">' + opt(Object.keys(TSTAT).map(function (s) { return [s, TSTAT[s]]; }), v.status) + '</select></label><label class="f">เลขจอง<input class="in" data-f="booking_no" value="' + esc(v.booking_no) + '"></label></div><label class="f">หมายเหตุ<input class="in" data-f="note" value="' + esc(v.note) + '"></label>';
+  } else if (m.cat === 'see' || m.cat === 'food') {
+    h += '<label class="f">ชื่อ<input class="in" data-f="name" value="' + esc(v.name) + '"></label><div class="two"><label class="f">เมือง<input class="in" data-f="city" value="' + esc(v.city) + '"></label><label class="f">หมวดย่อย<input class="in" data-f="subcategory" list="subs" value="' + esc(v.subcategory) + '"></label></div><datalist id="subs">' + STY[m.cat].map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
+      '<label class="f">รายละเอียดสั้น ๆ<input class="in" data-f="description" value="' + esc(v.description) + '"></label><div class="two"><label class="f">วันปิด<input class="in" data-f="closed_days" placeholder="เช่น จันทร์" value="' + esc(v.closed_days) + '"></label><label class="f">ราคา<input class="in" data-f="price_note" value="' + esc(v.price_note) + '"></label></div>';
+  } else if (m.cat === 'ck') {
+    h += '<label class="f">รายการ<input class="in" data-f="item" value="' + esc(v.item) + '"></label><div class="two"><label class="f">กลุ่ม<input class="in" data-f="group" list="ckg" value="' + esc(v.group || 'ก่อนเดินทาง') + '"></label><label class="f">กำหนด<input class="in" type="date" data-f="due_date" value="' + esc(v.due_date) + '"></label></div><datalist id="ckg"><option value="ก่อนเดินทาง"><option value="ของที่ต้องพก"><option value="ระหว่างทริป"></datalist>';
+  } else {
+    h += '<label class="f">ชื่อกิจกรรม<input class="in" data-f="title" value="' + esc(v.title) + '"></label><div class="two"><label class="f">วัน<select class="in" data-f="day">' + opt(dayOpts(), v.day) + '</select></label><label class="f">เวลา<input class="in" type="time" data-f="time" value="' + esc(v.time) + '"></label></div>' +
+      '<div class="two"><label class="f">ประเภท<select class="in" data-f="type">' + opt(TYPES, v.type) + '</select></label><label class="f">มื้อ<select class="in" data-f="meal">' + opt([['', '–'], ['B', 'เช้า'], ['L', 'กลางวัน'], ['D', 'เย็น']], v.meal) + '</select></label></div>' +
+      '<label class="f">สถานที่ (ใช้ค้นใน Maps)<input class="in" data-f="place" value="' + esc(v.place) + '"></label><div class="two"><label class="f">ใช้เวลา<input class="in" data-f="duration" value="' + esc(v.duration) + '"></label><label class="f">ราคา/ค่าใช้จ่าย<input class="in" data-f="cost_note" value="' + esc(v.cost_note) + '"></label></div><label class="f">หมายเหตุ<input class="in" data-f="note" value="' + esc(v.note) + '"></label>';
+  }
+  return h + (m.err ? '<div class="note t-pin" style="margin-top:12px" role="alert">' + ic('alr') + esc(m.err) + '</div>' : '<div class="mu" style="margin-top:12px">บันทึกตอนออฟไลน์ได้ แอปจะ sync ให้เมื่อมีเน็ต</div>') + '<button type="button" class="btn pri full" style="margin-top:8px" data-a="save">บันทึก</button>';
+}
+function dlgTaxi() { var s = A.dlg.s; return '<div class="dh"><h1 style="font-size:20px">ให้คนขับดู</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div><div class="mu">ここへ行ってください · Please take me here</div><div class="taxi">' + esc(s.hotel) + '</div>' + (s.address ? '<div style="font-size:20px;line-height:1.5;margin-bottom:12px;word-break:break-word">' + esc(s.address) + '</div>' : '<div class="note t-lem">' + ic('alr') + 'ยังไม่มีที่อยู่ ใส่ได้ในหน้าที่พัก › แก้ไข</div>') + lk(s.address || s.hotel, s.address ? '' : s.city); }
+function dlgNewTrip() {
+  var v = A.dlg.v, h = '<div class="dh"><h1 style="font-size:20px">' + (v.copyFrom ? 'ทำสำเนาทริป' : 'สร้างทริปใหม่') + '</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div>';
+  if (v.copyFrom) h += '<div class="mu">สำเนาจะได้ Schedule, Checklist, สถานที่และร้าน · ไม่รวมการจอง เอกสาร และสมาชิก</div>';
+  h += '<label class="f">ชื่อทริป<input class="in" data-f="name" value="' + esc(v.name) + '"></label><div class="two"><label class="f">เริ่ม<input class="in" type="date" data-f="start" value="' + esc(v.start) + '"></label><label class="f">จบ<input class="in" type="date" data-f="end" value="' + esc(v.end) + '"></label></div><label class="f">รหัสทริป (ใช้ตั้งชื่อไฟล์)<input class="in" data-f="tripId" placeholder="2027-10-seoul" value="' + esc(v.tripId) + '"></label>';
+  return h + (A.dlg.err ? '<div class="note t-pin" style="margin-top:12px" role="alert">' + ic('alr') + esc(A.dlg.err) + '</div>' : '') + '<button type="button" class="btn pri full" style="margin-top:12px" data-a="mktrip"' + (A.dlg.busy || !navigator.onLine ? ' disabled' : '') + '>' + (A.dlg.busy ? 'กำลังสร้าง…' : navigator.onLine ? 'สร้าง' : 'ต้องมีอินเทอร์เน็ต') + '</button>';
+}
+function readForm() { var o = {}; document.querySelectorAll('dialog [data-f]').forEach(function (e) { o[e.getAttribute('data-f')] = e.type === 'checkbox' ? (e.checked ? 'Y' : 'N') : e.value; }); return o; }
+function openAdd(cat, opts) {
+  opts = opts || {};
+  var v = Object.assign({}, opts.v || {});
+  if (cat === 'act' && v.day == null) v.day = A.ui.nav === 'plan' && A.ui.day != null ? A.ui.day : (VM.days[1] || VM.days[0]);
+  if (cat === 'act' && !v.type) v.type = 'see';
+  if (cat === 'stay' && !v.night) { var e = VM.nights.filter(function (x) { return !hasStay(x.s); })[0] || VM.nights[0]; if (e) { v.night = ymd(e.date); v.city = v.city || VM.city(e.k); } }
+  if (cat === 'stay' && !v.currency) v.currency = 'THB';
+  if (cat === 'stay' && !v.payment_status) v.payment_status = 'unknown';
+  if (cat === 'trn' && !v.status) v.status = 'not_booked';
+  if ((cat === 'see' || cat === 'food') && !v.city) v.city = VM.city(A.ui.day || 1);
+  var d = { t: 'add', m: { cat: cat, v: v, editId: opts.editId || null, lock: !!opts.lock } };
+  if (opts.replace && A.dlg) { A.dlg = d; renderDlg(); } else showDlg(d);
+}
+function stayEditor(k) {
+  var x = VM.nights.filter(function (n) { return n.k === +k; })[0]; if (!x) return;
+  var s = x.s || {}, v = Object.assign({}, s, { night: ymd(x.date), city: s.city || VM.city(x.k) });
+  if (s.draft === 'Y') v.cancel_policy = '';
+  openAdd('stay', { v: v, editId: s.id || null, lock: true });
+  A.dlg.m.stayRow = s.id || null;
+}
+function saveAdd() {
+  var m = A.dlg.m, f = readForm(), v = Object.assign({}, m.v, f), ok = true;
+  function need(k, msg) { if (!String(v[k] || '').trim()) { m.err = msg; ok = false; } }
+  if (m.cat === 'stay') {
+    need('hotel', 'ใส่ชื่อโรงแรม'); if (!ok) return renderDlg();
+    var fields = ['city', 'hotel', 'address', 'amount', 'currency', 'breakfast', 'onsen', 'dinner', 'cancel_policy', 'free_cancel_until', 'payment_status', 'agency', 'booking_no', 'link', 'note'];
+    v.amount = v.amount === '' ? '' : Math.max(0, +v.amount || 0);
+    v.free_cancel_until = String(v.free_cancel_until || '').replace('T', ' ');
+    var row = m.stayRow ? (VM.d.Stay || []).filter(function (r) { return r.id === m.stayRow; })[0] : (VM.d.Stay || []).filter(function (r) { return r.night_date === v.night; })[0];
+    if (row) {
+      var ch = { booking_status: 'booked', draft: 'N' };
+      fields.forEach(function (k) { if (String(row[k] == null ? '' : row[k]) !== String(v[k] == null ? '' : v[k])) ch[k] = v[k]; });
+      if (row.booking_status === 'booked') delete ch.booking_status; if (row.draft !== 'Y') delete ch.draft;
+      if (Object.keys(ch).length) edit('Stay', row.id, ch, 'บันทึกที่พักแล้ว');
+    } else {
+      var o = { night_date: v.night, booking_status: 'booked', draft: 'N' }; fields.forEach(function (k) { o[k] = v[k]; });
+      addRow('Stay', o, 'เพิ่มที่พักแล้ว');
+    }
+  } else if (m.cat === 'trn') {
+    need('title', 'ใส่ชื่อ'); if (!ok) return renderDlg();
+    var o2 = {}; ['kind', 'title', 'from', 'to', 'start', 'end', 'status', 'booking_no', 'note'].forEach(function (k) { o2[k] = String(v[k] || '').replace('T', ' '); });
+    addRow('Transport', o2, 'เพิ่มการเดินทางแล้ว');
+  } else if (m.cat === 'see' || m.cat === 'food') {
+    need('name', 'ใส่ชื่อ'); if (!ok) return renderDlg();
+    addRow(m.cat === 'see' ? 'Places' : 'Food', { city: v.city, subcategory: v.subcategory, name: v.name, description: v.description, closed_days: v.closed_days, price_note: v.price_note, source: 'manual' }, 'เพิ่ม ' + v.name + ' แล้ว');
+  } else if (m.cat === 'ck') {
+    need('item', 'ใส่รายการ'); if (!ok) return renderDlg();
+    addRow('Checklist', { group: v.group || 'ก่อนเดินทาง', item: v.item, due_date: v.due_date, done: 'N', auto: 'N' }, 'เพิ่ม Checklist แล้ว');
+  } else {
+    need('title', 'ใส่ชื่อกิจกรรม'); if (!ok) return renderDlg();
+    var day = +v.day, o3 = { day: day, date: ymd(VM.date(day)), time: v.time || '', type: v.type, meal: v.meal || '', title: v.title, place: v.place || '', city: VM.city(day) || '', duration: v.duration || '', cost_note: v.cost_note || '', note: v.note || '', status: 'plan', draft: 'N' };
+    if (m.editId) {
+      var r0 = VM.d.Schedule.filter(function (r) { return r.id === m.editId; })[0], ch2 = {};
+      ['day', 'date', 'time', 'type', 'meal', 'title', 'place', 'duration', 'cost_note', 'note'].forEach(function (k) { if (String(r0[k] == null ? '' : r0[k]) !== String(o3[k])) ch2[k] = o3[k]; });
+      if (Object.keys(ch2).length) edit('Schedule', m.editId, ch2, 'บันทึกแล้ว');
+    } else { addRow('Schedule', o3, 'เพิ่มใน Day ' + day + ' แล้ว'); A.ui.day = day; }
+  }
+  closeDlg();
+}
+
+/* ---------------- dialog handling ---------------- */
+function showDlg(d) { A.dlg = d; try { history.pushState({ dlg: 1 }, ''); } catch (e) {} renderDlg(); }
+function closeDlg(fromPop) { if (!A.dlg) return; A.dlg = null; var el = document.getElementById('dlg'); if (el) { try { el.close(); } catch (e) {} el.remove(); } if (!fromPop && history.state && history.state.dlg) history.back(); }
+window.addEventListener('popstate', function () { if (A.dlg) closeDlg(true); });
+function renderDlg() {
+  var el = document.getElementById('dlg');
+  if (!A.dlg) { if (el) el.remove(); return; }
+  var html = A.dlg.t === 'auto' ? dlgAuto() : A.dlg.t === 'taxi' ? dlgTaxi() : A.dlg.t === 'newtrip' ? dlgNewTrip() : dlgAdd();
+  if (!el) { el = document.createElement('dialog'); el.id = 'dlg'; el.setAttribute('aria-label', 'หน้าต่าง'); document.body.appendChild(el); el.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(); }); el.addEventListener('click', onClick); el.addEventListener('change', onChange); }
+  el.innerHTML = '<div class="dlg">' + html + '</div>';
+  if (!el.open) { try { el.showModal(); } catch (e) { el.setAttribute('open', ''); } }
+}
+
+/* ---------------- toast ---------------- */
+function toast(t) {
+  var el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.innerHTML = ic('ok') + '<span>' + esc(t) + '</span>'; el.style.display = 'flex';
+  clearTimeout(A.msgTimer); A.msgTimer = setTimeout(function () { el.style.display = 'none'; }, 3200);
+}
+
+/* ---------------- render ---------------- */
+var NAVS = [['trip', 'lug', 'Trip'], ['plan', 'cal', 'แผน'], ['book', 'bed', 'จอง'], ['exp', 'cmp', 'สำรวจ'], ['doc', 'fld', 'เอกสาร']];
+function syncPill() {
+  var ob = outbox().length, on = navigator.onLine, cls = 'sync', t;
+  if (!on) { cls += ' off'; t = ob ? 'ออฟไลน์ · รอส่ง ' + ob : 'ออฟไลน์พร้อม'; }
+  else if (A.syncing) { cls += ' run'; t = 'กำลังซิงก์…'; }
+  else if (A.syncErr) { cls += ' err'; t = 'ซิงก์ไม่สำเร็จ'; }
+  else if (ob) { cls += ' wait'; t = 'รอส่ง ' + ob; }
+  else t = A.syncedAt ? 'ซิงก์ ' + pad(new Date(A.syncedAt).getHours()) + ':' + pad(new Date(A.syncedAt).getMinutes()) : 'ออฟไลน์พร้อม';
+  return '<button type="button" class="' + cls + '" data-a="sync" aria-label="สถานะซิงก์: ' + t + ' กดเพื่อซิงก์">' + '<i></i>' + t + '</button>';
+}
+function vLogin() {
+  return '<div class="login"><img class="logo" src="icon-192.png" alt=""><h1>Trip App</h1><div style="margin-top:6px">วางแผนเที่ยว เก็บข้อมูลทริป ใช้ได้แม้ไม่มีเน็ต</div><div id="gbtn"></div>' +
+    (navigator.onLine ? '<div class="mu" style="color:inherit;opacity:.8">ล็อกอินด้วยบัญชี Google ที่อยู่ในชีต Members ของทริป</div>' : '<div class="note t-lem" style="justify-content:center">' + ic('alr') + 'ต้องมีอินเทอร์เน็ตตอนล็อกอินครั้งแรก</div>') +
+    (A.syncErr ? '<div class="note t-pin" style="justify-content:center;margin-top:12px">' + esc(errMsg({ code: A.syncErr })) + '</div>' : '') + '</div>';
+}
+function render() {
+  if (A.dlg && document.getElementById('dlg') && A.dlg.t !== 'add') renderDlg();
+  if (!A.T) {
+    if (!A.me || A.needLogin) { ROOT.innerHTML = vLogin(); mountBtn(); return; }
+    var msg = A.syncing ? 'กำลังดึงข้อมูลทริป…' : A.syncErr ? errMsg({ code: A.syncErr }) : (A.trips.length || A.tripId ? 'ยังไม่มีข้อมูลในเครื่อง' : 'บัญชีนี้ยังไม่มีทริป');
+    ROOT.innerHTML = '<div class="scr"><div class="bar"><b>Trip App</b>' + syncPill() + '</div><div class="loading"><div>' + esc(msg) + '</div>' + (A.syncing ? '' : '<button type="button" class="btn pri" data-a="sync">ลองอีกครั้ง</button><button type="button" class="btn ghost sm" data-a="signout">เปลี่ยนบัญชี</button>') + (A.syncErr === 'NOT_MEMBER' || (!A.syncing && !A.trips.length) ? '<div class="mu" style="text-align:center;max-width:320px">ให้เจ้าของทริปเชิญอีเมล ' + esc(A.me ? A.me.email : '') + ' ในหน้าสมาชิก</div>' : '') + '</div></div>';
+    return;
+  }
+  vm();
+  if (A.ui.nav === 'doc' && !seeDoc()) A.ui.nav = 'trip';
+  var tn = A.T.data.trip.name || A.tripId, h = '<div class="scr"><div class="bar"><button type="button" class="tripsw" data-a="gotrips"><span style="min-width:0"><span class="mu" style="display:block;font-size:12px;line-height:1.3">ทริปของฉัน</span><b style="font-size:17px">' + esc(tn) + '</b></span>' + ic('dn') + '</button>' + syncPill() + '</div>';
+  if (A.needLogin && navigator.onLine) h += '<div class="note t-lem">' + ic('alr') + '<div class="grow">ต้องล็อกอินใหม่เพื่อซิงก์</div><div id="gbtn" style="margin:0"></div></div>';
+  if (!canE()) h += '<div class="note t-lem">' + ic('eye') + 'คุณมีสิทธิ์ดูอย่างเดียวในทริปนี้</div>';
+  var u = A.ui;
+  if (u.nav === 'trip') h += vTrip();
+  else if (u.nav === 'plan') h += segs('plan', [['sch', 'Schedule', 'cal'], ['today', 'วันนี้', 'sun']]) + (u.plan === 'today' ? vToday() : vSch());
+  else if (u.nav === 'book') h += segs('book', [['stay', 'ที่พัก', 'bed'], ['trn', 'เดินทาง', 'trn']]) + (u.book === 'stay' ? vStay() : vTrn());
+  else if (u.nav === 'exp') h += vExp();
+  else h += vDoc();
+  h += '</div>';
+  if (canE()) h += '<button type="button" class="fab" data-a="add" aria-label="เพิ่มข้อมูล">' + ic('pls') + '</button>';
+  var cf = (A.T.data.Conflicts || []).length;
+  h += '<nav class="nav" aria-label="เมนูหลัก">' + NAVS.filter(function (n) { return n[0] !== 'doc' || seeDoc(); }).map(function (n) { return '<button type="button" data-a="go" data-k="' + n[0] + '"' + (u.nav === n[0] ? ' aria-current="page"' : '') + (n[0] === 'trip' && cf ? ' aria-label="Trip มีการแก้ไขขัดแย้ง ' + cf + ' รายการ"' : '') + '><span class="nb">' + ic(n[1]) + '</span><span>' + n[2] + '</span>' + (n[0] === 'trip' && cf ? '<span class="badge num" aria-hidden="true">' + cf + '</span>' : '') + '</button>'; }).join('') + '</nav>';
+  var y = window.scrollY;
+  ROOT.innerHTML = h;
+  window.scrollTo(0, y);
+  if (A.needLogin) mountBtn();
+  if (A.scrollTo) { var el = document.getElementById(A.scrollTo); A.scrollTo = null; if (el) el.scrollIntoView({ block: 'start' }); }
+}
+function mountBtn() {
+  var el = document.getElementById('gbtn'); if (!el) return;
+  if (!gis()) { setTimeout(mountBtn, 400); return; }
+  try { google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'th' }); } catch (e) {}
+}
+
+/* ---------------- events ---------------- */
+function defCat() { var u = A.ui; return { trip: 'ck', plan: 'act', book: u.book === 'stay' ? 'stay' : 'trn', exp: u.exp, doc: 'act' }[u.nav] || 'act'; }
+function goTo(nav, extra) { A.ui.nav = nav; A.ui.open = null; A.ui.adj = null; A.ui.meal = null; Object.assign(A.ui, extra || {}); window.scrollTo(0, 0); }
+function onClick(e) {
+  var b = e.target.closest('[data-a]'); if (!b || b.disabled || b.tagName === 'A') return;
+  var a = b.getAttribute('data-a'), k = b.getAttribute('data-k'), l = b.getAttribute('data-l'), u = A.ui;
+  switch (a) {
+    case 'go': goTo(k); break;
+    case 'seg': u[l] = k; u.open = null; u.adj = null; u.meal = null; if (l === 'exp') u.sub = 'ทั้งหมด'; break;
+    case 'col': u.col[k] = b.getAttribute('aria-expanded') !== 'true'; break;
+    case 'colall': ['trips', 'alert', 'dl', 'ck', 'mem', 'hist'].forEach(function (s) { u.col[s] = k === '1'; }); break;
+    case 'open': u.open = u.open === k ? null : k; u.adj = null; break;
+    case 'wtog': u.wopen = !u.wopen; break;
+    case 'sf': u.sf = k; u.open = null; break;
+    case 'day': u.day = +k; u.open = null; u.adj = null; u.meal = null; break;
+    case 'simt': u.simT = k; break;
+    case 'disp': u.disp = k; break;
+    case 'sub': u.sub = k; break;
+    case 'sty': var st = LS.get('sty', {}); st[k] = !st[k]; LS.set('sty', st); break;
+    case 'soon': toast(k); return;
+    case 'sync': A.syncErr = null; sync(true); return;
+    case 'signout': if (outbox().length && !confirm('ยังมีรายการรอส่ง ' + outbox().length + ' รายการ ถ้าออกตอนนี้จะหายไป ออกเลยไหม')) return; signOut(); return;
+    case 'gotrips': goTo('trip'); u.col.trips = true; A.scrollTo = 'sec-trips'; break;
+    case 'gohist': goTo('trip'); u.col.hist = true; A.scrollTo = 'sec-hist'; break;
+    case 'gostay': goTo('book', { book: 'stay' }); break;
+    case 'gotrn': goTo('book', { book: 'trn' }); break;
+    case 'goplan': goTo('plan', { plan: 'sch' }); break;
+    case 'godoc': goTo('doc'); break;
+    case 'gobf': goTo('plan', { plan: 'sch', day: +k }); break;
+    case 'pick':
+      if (outbox().length) { sync(false).then(function () { switchTrip(k); }); return; }
+      switchTrip(k); return;
+    case 'dup': showDlg({ t: 'newtrip', v: { copyFrom: k, name: (A.trips.filter(function (t) { return t.tripId === k; })[0] || {}).name + ' (สำเนา)', start: '', end: '', tripId: '' } }); return;
+    case 'newtrip': showDlg({ t: 'newtrip', v: { name: '', start: '', end: '', tripId: '' } }); return;
+    case 'mktrip': makeTrip(); return;
+    case 'add': openAdd(defCat()); return;
+    case 'mcat': var keep = readForm(); A.dlg.m.cat = k; A.dlg.m.err = null; openAdd(k, { replace: true, v: { title: keep.title || keep.name || keep.hotel || keep.item, name: keep.title || keep.name } }); return;
+    case 'save': saveAdd(); return;
+    case 'close': closeDlg(); return;
+    case 'edit': stayEditor(k); return;
+    case 'editact': var r = VM.d.Schedule.filter(function (x) { return x.id === k; })[0]; if (r) openAdd('act', { v: Object.assign({}, r, { time: nt(r.time) }), editId: k, lock: true }); return;
+    case 'delact': var r2 = VM.d.Schedule.filter(function (x) { return x.id === k; })[0]; if (r2 && confirm('ลบ "' + r2.title + '" ?')) { delRow('Schedule', k, 'ลบแล้ว · ย้อนได้ในประวัติการแก้ไขหลังซิงก์'); u.open = null; } return;
+    case 'pay': var s = VM.d.Stay.filter(function (x) { return x.id === k; })[0]; if (s) { var nx = { unknown: 'paid', unpaid: 'paid', paid: 'unpaid' }[s.payment_status || 'unknown'] || 'paid'; edit('Stay', k, { payment_status: nx }, 'เปลี่ยนเป็น' + PAY[nx][0]); } return;
+    case 'done': var d = VM.d.Schedule.filter(function (x) { return x.id === k; })[0]; if (d) edit('Schedule', k, { status: d.status === 'done' ? 'plan' : 'done' }); return;
+    case 'taxi': var s2 = VM.d.Stay.filter(function (x) { return x.id === k; })[0]; if (s2) showDlg({ t: 'taxi', s: s2 }); return;
+    case 'drok': edit('Schedule', k, { draft: 'N' }, 'ยืนยันแล้ว'); return;
+    case 'auto': showDlg({ t: 'auto', a: { day: null, list: buildDrafts(null) } }); return;
+    case 'genday': showDlg({ t: 'auto', a: { day: u.day, list: buildDrafts(u.day) } }); return;
+    case 'autoapply':
+      var ops = [];
+      A.dlg.a.list.forEach(function (x) { if (!x.sel || !x.ok) return; ops.push({ entity: 'Schedule', tempId: 'tmp_' + uid(), value: { day: x.d, date: ymd(VM.date(x.d)), time: x.t || '', type: x.k, meal: x.m || '', title: x.n, place: x.n, city: VM.city(x.d), note: x.s, status: 'plan', draft: 'Y' } }); });
+      closeDlg(); queue(ops, 'ใส่ร่างแล้ว ' + ops.length + ' รายการ กดยืนยันได้ใน Schedule'); return;
+    case 'meal': u.meal = k; u.adj = null; break;
+    case 'mealx': u.meal = null; break;
+    case 'mealadd': var f = VM.d.Food.filter(function (x) { return x.id === k; })[0]; if (f) { addRow('Schedule', { day: u.day, date: ymd(VM.date(u.day)), time: MT[u.meal], type: 'food', meal: u.meal, title: f.name, place: f.name, city: VM.city(u.day), status: 'plan', draft: 'N' }, 'ใส่ ' + f.name + ' เป็นมื้อ' + MS[u.meal]); u.meal = null; } break;
+    case 'adj': u.adj = u.adj === k ? null : k; u.meal = null; if (u.adj) { var t0 = VM.sch.filter(function (x) { return x.id === k; })[0]; if (t0) { u.day = t0._day; u.open = k; } } break;
+    case 'rep': var p = (VM.d.Places || []).concat(VM.d.Food || []).filter(function (x) { return x.id === k; })[0]; if (p) { edit('Schedule', l, { title: p.name, place: p.name }, 'เปลี่ยนเป็น ' + p.name); u.adj = null; } return;
+    case 'addtrn': openAdd('act', { v: { type: 'travel', day: u.day } }); return;
+    case 'addp':
+      var pl = (VM.d.Places || []).concat(VM.d.Food || []).filter(function (x) { return x.id === k; })[0]; if (!pl) return;
+      var isF = (VM.d.Food || []).indexOf(pl) >= 0, ds = VM.days.filter(function (j) { return j >= 1 && cityMatch(VM.city(j), pl.city) && !closedOn(pl, j); });
+      openAdd('act', { v: { title: pl.name, place: pl.name, type: isF ? 'food' : 'see', day: ds[0] || u.day || 1, note: pl.description || '' } }); return;
+    case 'ckadd': var inp = document.getElementById('ckNew'); if (inp && inp.value.trim()) addRow('Checklist', { group: 'ก่อนเดินทาง', item: inp.value.trim(), done: 'N', auto: 'N' }, 'เพิ่ม Checklist แล้ว'); return;
+    case 'cf': online(function () { return api('resolveConflict', { tripId: A.tripId, conflictId: k, pick: l }).then(function () { toast('เลือกค่าแล้ว'); return sync(false); }); }); return;
+    case 'undo': if (!confirm('ย้อนการแก้ไขชุดนี้?')) return; online(function () { return api('undo', { tripId: A.tripId, batchId: k }).then(function () { toast('ย้อนแล้ว'); return sync(false); }); }); return;
+    case 'invite': var em = (document.getElementById('inv') || {}).value || ''; em = em.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('อีเมลไม่ถูกต้อง'); return; } online(function () { return api('setMember', { tripId: A.tripId, email: em, role: 'view', seeDocs: false }).then(function () { toast('เชิญ ' + em + ' แล้ว (ดูอย่างเดียว)'); return sync(false); }); }); return;
+    case 'rmmem': if (!confirm('เอา ' + k + ' ออกจากทริป?')) return; online(function () { return api('removeMember', { tripId: A.tripId, email: k }).then(function () { toast('เอาออกแล้ว'); return sync(false); }); }); return;
+    default: return;
+  }
+  render();
+}
+function online(fn) { if (!navigator.onLine) { toast('ต้องมีอินเทอร์เน็ต'); return; } fn().catch(function (e) { toast(errMsg(e)); }); }
+function switchTrip(id) { A.tripId = id; LS.set('tripId', id); A.T = LS.get('trip.' + id, null); A.ui.day = null; A.ui.open = null; goTo('trip'); render(); sync(false); }
+function makeTrip() {
+  var v = Object.assign(A.dlg.v, readForm());
+  if (!v.tripId) { var base = (v.start || ymd(new Date())).slice(0, 7); v.tripId = base + '-' + String(v.name || 'trip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30); if (/-$/.test(v.tripId) || v.tripId.length < 9) v.tripId = base + '-trip' + Date.now().toString(36).slice(-4); }
+  if (!v.name) { A.dlg.err = 'ใส่ชื่อทริป'; renderDlg(); return; }
+  A.dlg.busy = true; A.dlg.err = null; renderDlg();
+  api('createTrip', { tripId: v.tripId, name: v.name, start: v.start, end: v.end, copyFrom: v.copyFrom || '' }).then(function (r) {
+    closeDlg(); toast('สร้างทริปแล้ว'); A.tripId = r.tripId; LS.set('tripId', r.tripId); A.T = null; return sync(true);
+  }).catch(function (e) { if (A.dlg) { A.dlg.busy = false; A.dlg.err = errMsg(e); renderDlg(); } });
+}
+function onChange(e) {
+  var t = e.target;
+  if (t.hasAttribute('data-c')) { edit('Checklist', t.getAttribute('data-c'), { done: t.checked ? 'Y' : 'N' }); return; }
+  if (t.hasAttribute('data-au') && A.dlg && A.dlg.a) { var x = A.dlg.a.list[+t.getAttribute('data-au')]; if (x) x.sel = t.checked; renderDlg(); return; }
+  if (t.hasAttribute('data-ts')) { edit('Transport', t.getAttribute('data-ts'), { status: t.value }, 'เปลี่ยนสถานะแล้ว'); return; }
+  if (t.hasAttribute('data-rm') || t.hasAttribute('data-dm')) {
+    var em = t.getAttribute('data-rm') || t.getAttribute('data-dm'), m = (VM.d.Members || []).filter(function (x) { return x.email === em; })[0]; if (!m) return;
+    var roleV = t.hasAttribute('data-rm') ? t.value : m.role, docs = t.hasAttribute('data-dm') ? t.checked : m.see_docs === 'Y';
+    online(function () { return api('setMember', { tripId: A.tripId, email: em, role: roleV, seeDocs: docs }).then(function () { toast('อัปเดตสิทธิ์แล้ว'); return sync(false); }); });
+  }
+}
+ROOT.addEventListener('click', onClick);
+ROOT.addEventListener('change', onChange);
+ROOT.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'ckNew') { e.preventDefault(); var b = document.querySelector('[data-a=ckadd]'); if (b) b.click(); } });
+
+/* ---------------- boot ---------------- */
+render();
+var tries = 0;
+(function boot() {
+  if (!gis() && tries++ < 40 && navigator.onLine) { setTimeout(boot, 250); return; }
+  if (A.me || tokValid()) sync(!A.T); else { A.needLogin = true; render(); }
+})();
+window.TripApp = { A: A, sync: sync, render: render };
+})();
