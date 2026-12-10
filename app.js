@@ -1,10 +1,10 @@
-/* Trip App · PWA v1.7.0 (แนบใบจองอ่านทั้งหมด+หน้าตรวจสอบ · ที่พักเป็นช่วงเช็กอิน-เอาต์ · ตรวจความสอดคล้องข้อมูลทริป · สกุลเงิน/เรท · ข้อมูลประเทศจาก AI) */
+/* Trip App · PWA v1.8.0 (Generate Top 10 ต่อหมวดต่อเมือง เรียงใกล้ที่พักก่อน · Auto ร่างเลือกที่ใกล้ที่พักและวางตามเวลาว่าง · แก้ข้อมูลทริปส่งเฉพาะช่องที่เปลี่ยน) */
 (function () {
 'use strict';
 var CFG = {
   API: 'https://script.google.com/macros/s/AKfycbw6s4235-IZMceOAFJY1htqpkMwo-0MYYyAjJRmz08Y5SJiswGrPFL0b12Sa_QCQ3xj9Q/exec',
   CLIENT_ID: '779761766924-up6lk96eann8amo7oifo5c9b7huf8hn0.apps.googleusercontent.com',
-  VERSION: '1.7.0'
+  VERSION: '1.8.0'
 };
 var ROOT = document.getElementById('app');
 (function () {
@@ -712,31 +712,48 @@ function vTrn() {
 }
 
 /* ---------------- EXPLORE ---------------- */
-var STY = { see: ['ธรรมชาติ/วิว', 'วัด/ศาลเจ้า/ประวัติศาสตร์', 'พิพิธภัณฑ์/ศิลปะ', 'ช้อปปิ้ง/ตลาด', 'ออนเซน/สปา', 'คาเฟ่/จุดถ่ายรูป', 'ไนท์ไลฟ์', 'ครอบครัว/เด็ก', 'ในร่ม (วันฝนตก)', 'ใกล้ที่พัก'], food: ['อาหารท้องถิ่นขึ้นชื่อ', 'ตลาด/สตรีทฟู้ด', 'ซีฟู้ด', 'ปิ้งย่าง/เนื้อ', 'เส้น/ราเมง', 'คาเฟ่/ของหวาน', 'บาร์/อิซากายะ', 'มังสวิรัติ/ฮาลาล', 'ไม่ต้องจอง', 'เปิดดึก'] };
+var STY = { see: ['ธรรมชาติ/วิว', 'วัด/ศาลเจ้า/ประวัติศาสตร์', 'พิพิธภัณฑ์/ศิลปะ', 'ช้อปปิ้ง/ตลาด', 'ออนเซน/สปา', 'คาเฟ่/จุดถ่ายรูป', 'ไนท์ไลฟ์', 'ครอบครัว/เด็ก'], food: ['อาหารท้องถิ่นขึ้นชื่อ', 'ตลาด/สตรีทฟู้ด', 'ซีฟู้ด', 'ปิ้งย่าง/เนื้อ', 'เส้น/ราเมง', 'คาเฟ่/ของหวาน', 'บาร์/อิซากายะ', 'มังสวิรัติ/ฮาลาล'] };
+var COND = { see: ['ในร่ม (วันฝนตก)'], food: ['ไม่ต้องจอง', 'เปิดดึก'] };     // เงื่อนไข ไม่ใช่หมวด: ใช้กับทุกหมวดที่เลือก
+var GEN_N = 10;                                                  // Top N ต่อหมวดต่อเมือง
+function genPanel(kind) {
+  var sty = LS.get('sty', {}), chip = function (s) { return '<button type="button" class="chip" data-a="sty" data-k="' + esc(s) + '" aria-pressed="' + !!sty[s] + '">' + esc(s) + '</button>'; };
+  var b = '<div class="mu" style="font-weight:600">หมวดที่ต้องการ (เลือกได้หลายหมวด)</div><div class="filters wrap" style="margin:4px 0 0;padding:0">' + STY[kind].map(chip).join('') + '</div>';
+  var cd = COND[kind] || [];
+  if (cd.length) b += '<div class="mu" style="margin-top:10px;font-weight:600">เงื่อนไขเพิ่ม (ใช้กับทุกหมวด)</div><div class="filters wrap" style="margin:4px 0 0;padding:0">' + cd.map(chip).join('') + '</div>';
+  var tc = tripCities(); if (tc.indexOf(A.ui.gcity) < 0 && A.ui.gcity !== 'ทุกเมือง') A.ui.gcity = tc[0] || '';
+  b += '<div class="mu" style="margin-top:10px;font-weight:600">ค้นให้เมือง</div><div class="filters wrap" style="margin:4px 0 0;padding:0">' + ['ทุกเมือง'].concat(tc).map(function (c) { return '<button type="button" class="chip" data-a="gcity" data-k="' + esc(c) + '" aria-pressed="' + (A.ui.gcity === c) + '">' + esc(c) + '</button>'; }).join('') + '</div>';
+  b += aiLabel();
+  var g = A.gen && A.gen.kind === kind ? A.gen : null, run = g && !g.fin;
+  var nc = Math.max(1, catsOf(kind).length) * (A.ui.gcity === 'ทุกเมือง' ? Math.max(1, tc.length) : 1);
+  if (run) {
+    b += '<div class="note t-lav" style="margin-top:12px">' + ic('spk') + '<div class="grow">' + esc(g.label) + '<div class="prog" style="margin:6px 0 0"><i style="width:' + Math.round(Math.max(0, g.i - 1) / g.total * 100) + '%"></i></div></div><button type="button" class="btn sm" data-a="genstop"' + (g.stop ? ' disabled' : '') + '>' + (g.stop ? 'กำลังหยุด…' : 'หยุด') + '</button></div>';
+  } else {
+    b += '<button type="button" class="btn ai full" style="margin-top:12px" data-a="gensug"' + aiDis() + '>' + ic('spk') + aiLbl('Generate Top ' + GEN_N) + '</button><div class="mu" style="margin-top:6px">ได้สูงสุด ' + GEN_N + ' ที่ต่อหมวดต่อเมือง · เริ่มจากที่ใกล้ที่พักก่อน ถ้าไม่ครบจึงขยายไปไกลขึ้น · ไม่ครบ ' + GEN_N + ' แปลว่า AI มีให้แค่นั้น (ไม่แต่งเพิ่ม) · ไม่ได้เลือกหมวด = ยอดนิยมโดยรวม 1 รอบ</div>';
+    if (nc > 4) b += '<div class="note t-lem" style="margin-top:8px">' + ic('alr') + '<div class="grow">จะเรียก AI ' + nc + '–' + nc * 2 + ' ครั้ง (ครั้งละ 10–30 วินาที) และอาจชนโควตาฟรี แนะนำเลือก 3–4 หมวดต่อรอบ</div></div>';
+  }
+  if (g && g.fin) {
+    b += '<div class="panel" style="margin-top:10px"><div class="mu" style="font-weight:600">ผลรอบล่าสุด · เพิ่ม ' + g.added + (kind === 'food' ? ' ร้าน' : ' ที่') + (g.stop ? ' (หยุดตามสั่ง)' : '') + '</div>' + g.lines.map(function (x) { return '<div class="row" style="padding:6px 0;align-items:flex-start"><span class="pill ' + (x.k === 'ok' ? 't-min' : x.k === 'err' ? 't-pin' : x.k === 'skip' ? 't-line' : 't-lem') + '">' + esc(x.c) + '</span><div class="grow"><b style="font-weight:600">' + esc(x.ct) + '</b><div class="mu">' + esc(x.t) + '</div></div></div>'; }).join('') + '<button type="button" class="btn ghost sm" data-a="gendone">ปิดผล</button></div>';
+  }
+  return b;
+}
 function vExp() {
   var kind = A.ui.exp, L = kind === 'see' ? (VM.d.Places || []) : (VM.d.Food || []), h = segs('exp', [['see', 'เที่ยว', 'mtn'], ['food', 'กิน', 'fork']]), tint = kind === 'see' ? 't-min' : 't-pea';
-  if (canE()) {
-    var sty = LS.get('sty', {}), b = '<div class="filters wrap" style="margin:4px 0 0;padding:0">' + STY[kind].map(function (s) { return '<button type="button" class="chip" data-a="sty" data-k="' + esc(s) + '" aria-pressed="' + !!sty[s] + '">' + esc(s) + '</button>'; }).join('') + '</div>';
-    var tc = tripCities(); if (tc.indexOf(A.ui.gcity) < 0 && A.ui.gcity !== 'ทุกเมือง') A.ui.gcity = tc[0] || '';
-    b += '<div class="mu" style="margin-top:10px;font-weight:600">ค้นให้เมือง</div><div class="filters wrap" style="margin:4px 0 0;padding:0">' + ['ทุกเมือง'].concat(tc).map(function (c) { return '<button type="button" class="chip" data-a="gcity" data-k="' + esc(c) + '" aria-pressed="' + (A.ui.gcity === c) + '">' + esc(c) + '</button>'; }).join('') + '</div>';
-    b += aiLabel();
-    b += '<button type="button" class="btn ai full" style="margin-top:12px" data-a="gensug"' + aiDis() + '>' + ic('spk') + aiLbl('Generate Suggestion') + '</button><div class="mu" style="margin-top:6px">AI เสนอตามเมืองและความชอบ แล้วเก็บลงชีตให้ใช้ออฟไลน์ ใช้เวลาเมืองละประมาณ 10–30 วินาที</div>';
-    h += sec('sty' + kind, 'spk', 't-lav', 'ความชอบ & Generate', '', b, false);
-  }
+  if (canE()) h += sec('sty' + kind, 'spk', 't-lav', 'Generate & หมวดที่สนใจ', '', genPanel(kind), false);
   var subs = ['ทั้งหมด']; L.forEach(function (p) { if (p.subcategory && subs.indexOf(p.subcategory) < 0) subs.push(p.subcategory); }); if (subs.indexOf(A.ui.sub) < 0) A.ui.sub = 'ทั้งหมด';
   h += '<div class="filters">' + subs.map(function (s) { return '<button type="button" class="chip" data-a="sub" data-k="' + esc(s) + '" aria-pressed="' + (A.ui.sub === s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
   var cities = []; L.forEach(function (p) { if (cities.indexOf(p.city || '–') < 0) cities.push(p.city || '–'); });
   var any = 0;
   cities.forEach(function (c) {
     var rows = L.filter(function (p) { return (p.city || '–') === c && (A.ui.sub === 'ทั้งหมด' || p.subcategory === A.ui.sub); }); if (!rows.length) return; any = 1;
+    rows = rows.slice().sort(function (a, b) { return (+a.dist_km || 1e9) - (+b.dist_km || 1e9); });         // ใกล้ที่พักก่อน (ไม่ทราบระยะไว้ท้าย คงลำดับเดิม)
     var days = VM.days.filter(function (k) { return k >= 1 && k <= VM.n && cityMatch(VM.city(k), c); });
-    h += '<div class="cityh">' + ic('pin') + '<span class="grow">' + esc(c) + '</span><span class="mu">' + (days.length ? 'Day ' + days.join(', ') + ' · ' : '') + rows.length + ' ที่</span></div><div class="card" style="padding:2px 12px">' + rows.map(function (p) {
+    h += '<div class="cityh">' + ic('pin') + '<span class="grow">' + esc(c) + '</span><span class="mu">' + (days.length ? 'Day ' + (days.length > 3 ? days[0] + '–' + days[days.length - 1] : days.join(', ')) + ' · ' : '') + rows.length + ' ที่</span>' + (canE() && A.features.ai && c !== '–' ? '<button type="button" class="btn ghost sm" data-a="genmore" data-k="' + esc(c) + '"' + aiDis() + ' aria-label="ขอเพิ่มอีก ' + GEN_N + ' ที่ใน ' + esc(c) + (A.ui.sub !== 'ทั้งหมด' ? ' หมวด ' + esc(A.ui.sub) : '') + '">' + ic('pls') + 'เพิ่มอีก ' + GEN_N + '</button>' : '') + '</div><div class="card" style="padding:2px 12px">' + rows.map(function (p) {
       var key = 'p' + p.id, op = A.ui.open === key, mapHref = su(p.link) && /google\.[a-z.]+\/maps|maps\.app\.goo\.gl/i.test(p.link) ? su(p.link) : 'https://www.google.com/maps/search/?api=1&query=' + q(p.name, p.city);
-      return '<div class="pw"><div class="place"><span class="ico ' + tint + '">' + ic(kind === 'see' ? 'mtn' : 'fork') + '</span><button type="button" class="rowb grow" data-a="open" data-k="' + esc(key) + '" aria-expanded="' + op + '"><span class="grow" style="min-width:0"><h3 class="two3">' + esc(p.name) + '</h3><span class="mu two2" style="display:-webkit-box">' + esc([p.subcategory, p.description, p.price_note, p.closed_days ? 'ปิดวัน' + p.closed_days : ''].filter(Boolean).join(' · ')) + '</span></span></button><a class="ibtn" href="' + mapHref + '" target="_blank" rel="noopener noreferrer" aria-label="เปิด ' + esc(p.name) + ' ใน Google Maps">' + ic('pin') + '</a>' + (canE() ? '<button type="button" class="ibtn" style="background:var(--sky);color:var(--sky-i)" data-a="addp" data-k="' + esc(p.id) + '" aria-label="ใส่ ' + esc(p.name) + ' ใน Schedule">' + ic('pls') + '</button>' : '') + '</div>' +
-        (op ? '<div class="det" style="padding-left:50px">' + [p.local_name, p.description, p.hours ? 'เวลา ' + p.hours : '', p.price_note, p.closed_days ? 'ปิดวัน' + p.closed_days : ''].filter(Boolean).map(function (x) { return '<div class="mu" style="word-break:break-word">' + esc(x) + '</div>'; }).join('') + (p.source === 'ai' ? '<span class="pill t-lav" style="margin-top:6px">ข้อมูลจาก AI</span>' : '') + (canE() ? '<div class="acts"><button type="button" class="btn ghost sm" data-a="editplace" data-k="' + esc(p.id) + '" data-l="' + kind + '">' + ic('pen') + 'แก้ไข</button><button type="button" class="btn ghost sm" data-a="delplace" data-k="' + esc(p.id) + '" data-l="' + kind + '">' + ic('del') + 'ลบ</button></div>' : '') + '</div>' : '') + '</div>';
+      return '<div class="pw"><div class="place"><span class="ico ' + tint + '">' + ic(kind === 'see' ? 'mtn' : 'fork') + '</span><button type="button" class="rowb grow" data-a="open" data-k="' + esc(key) + '" aria-expanded="' + op + '"><span class="grow" style="min-width:0"><h3 class="two3">' + esc(p.name) + '</h3><span class="mu two2" style="display:-webkit-box">' + esc([distTxt(p), p.subcategory, p.description, p.price_note, p.closed_days ? 'ปิดวัน' + p.closed_days : ''].filter(Boolean).join(' · ')) + '</span></span></button><a class="ibtn" href="' + mapHref + '" target="_blank" rel="noopener noreferrer" aria-label="เปิด ' + esc(p.name) + ' ใน Google Maps">' + ic('pin') + '</a>' + (canE() ? '<button type="button" class="ibtn" style="background:var(--sky);color:var(--sky-i)" data-a="addp" data-k="' + esc(p.id) + '" aria-label="ใส่ ' + esc(p.name) + ' ใน Schedule">' + ic('pls') + '</button>' : '') + '</div>' +
+        (op ? '<div class="det" style="padding-left:50px">' + [p.local_name, distTxt(p) ? distTxt(p) + (p.district && p.near ? ' · ย่าน ' + p.district : '') + (p.source === 'ai' ? ' (ระยะที่ AI ประมาณ)' : '') : '', p.description, p.hours ? 'เวลา ' + p.hours : '', p.price_note, p.closed_days ? 'ปิดวัน' + p.closed_days : ''].filter(Boolean).map(function (x) { return '<div class="mu" style="word-break:break-word">' + esc(x) + '</div>'; }).join('') + (p.source === 'ai' ? '<span class="pill t-lav" style="margin-top:6px">ข้อมูลจาก AI</span>' : '') + (canE() ? '<div class="acts"><button type="button" class="btn ghost sm" data-a="editplace" data-k="' + esc(p.id) + '" data-l="' + kind + '">' + ic('pen') + 'แก้ไข</button><button type="button" class="btn ghost sm" data-a="delplace" data-k="' + esc(p.id) + '" data-l="' + kind + '">' + ic('del') + 'ลบ</button></div>' : '') + '</div>' : '') + '</div>';
     }).join('') + '</div>';
   });
-  if (!any) h += '<div class="empty"><h3>ยังไม่มีรายการ</h3><div class="mu">กด ＋ เพื่อเพิ่มเอง หรือกด Generate Suggestion</div></div>';
+  if (!any) h += '<div class="empty"><h3>ยังไม่มีรายการ</h3><div class="mu">กด ＋ เพื่อเพิ่มเอง หรือเลือกหมวดแล้วกด Generate Top ' + GEN_N + '</div></div>';
   return h;
 }
 
@@ -755,16 +772,27 @@ function buildDrafts(only) {
     if (k >= 1 && k < VM.n && nk(k) === 'stay' && !hasStay(VM.stayBy[ymd(VM.date(k))])) out.push({ k: 'stay', d: k, n: 'ที่พักใน ' + (c || '?'), s: 'ต้องค้นจากเน็ต หรือเพิ่มเองในหน้าจอง', ok: 0 });
     if (!ground) return;                                      // วันที่อยู่บ้าน/อยู่บนเครื่องทั้งวัน ไม่เติมอะไร
     var win = wins ? wins.slice().sort(function (x, y) { return (y.to - y.from) - (x.to - x.from); })[0] : { from: 0, to: 1440 };
-    if (!actCount(k)) {
-      var ps = (VM.d.Places || []).filter(function (p) { return cityMatch(p.city, c) && !u(p.name) && !closedOn(p, k); }).slice(0, 2);
-      var s1 = Math.max(600, win.from), slots = [s1, Math.max(840, s1 + 150)];
-      ps.forEach(function (p, j) {                            // ไม่วางก่อนเวลาที่ถึงจริง และไม่วางหลังเวลาที่ต้องไปสนามบิน
-        var st = slots[j]; if (st === undefined || st + 90 > win.to) return;
-        used[p.name] = 1; out.push({ k: 'see', d: k, t: mm2t(st), n: p.name, s: [p.subcategory, p.description].filter(Boolean).join(' · '), ok: 1 });
-      });
-      if (!ps.length && win.to - win.from >= 240) out.push({ k: 'see', d: k, n: 'สถานที่เที่ยวใน ' + (c || '?'), s: 'ไม่มีข้อมูลในเครื่อง', ok: 0 });
-    }
     var ms = it.map(function (x) { return x.meal || ''; }).join('');
+    if (!actCount(k)) {
+      var hot = [VM.stayBy[ymd(VM.date(k - 1))], VM.stayBy[ymd(VM.date(k))]].filter(hasStay).map(function (s) { return String(s.hotel).toLowerCase(); });
+      var rank = function (p) {                               // ใกล้ที่พักของคืนก่อน/คืนนี้ก่อน แล้วเรียงตามระยะ (ไม่ทราบระยะ = ท้ายกลุ่ม)
+        var d = +p.dist_km || 0, nr = String(p.near || '').toLowerCase(), isNear = !!nr && hot.some(function (h) { return h.indexOf(nr) >= 0 || nr.indexOf(h) >= 0; });
+        return (isNear ? 0 : 1000) + (d || (isNear ? 5 : 50));
+      };
+      var cand = (VM.d.Places || []).filter(function (p) { return cityMatch(p.city, c) && !u(p.name) && !closedOn(p, k); })
+        .map(function (p, i) { return { p: p, r: rank(p), i: i }; }).sort(function (x, y) { return x.r - y.r || x.i - y.i; });
+      var busy = it.map(function (x) { return x._t ? hm(x._t, 0) : null; }).filter(function (m) { return m != null; });
+      mealNeed(k).forEach(function (m) { if (ms.indexOf(m) < 0) busy.push(MTM[m]); });              // เว้นเวลามื้อที่ยังต้องหา
+      var lo = Math.max(600, win.from + 30), hi = Math.min(win.to - 90, 1080), slots = [], tt = lo;      // ช่องว่างจริงของวัน: ไม่วางก่อนถึง ไม่วางหลังต้องไปสนามบิน
+      while (tt <= hi && slots.length < 3) {
+        if (!busy.some(function (bm) { return bm > tt - 90 && bm < tt + 120; })) { slots.push(tt); tt += 150; } else tt += 30;
+      }
+      cand.slice(0, slots.length).forEach(function (x, j) {
+        var pl = x.p; used[pl.name] = 1;
+        out.push({ k: 'see', d: k, t: mm2t(slots[j]), n: pl.name, s: [distTxt(pl), pl.subcategory, pl.description].filter(Boolean).join(' · '), ok: 1 });
+      });
+      if (!cand.length && win.to - win.from >= 240) out.push({ k: 'see', d: k, n: 'สถานที่เที่ยวใน ' + (c || '?'), s: 'ไม่มีข้อมูลในเครื่อง', ok: 0 });
+    }
     mealNeed(k).forEach(function (m) {
       if (ms.indexOf(m) >= 0) return;
       var f = (VM.d.Food || []).filter(function (p) { return cityMatch(p.city, c) && !u(p.name); })[0];
@@ -878,8 +906,16 @@ function saveTripInfo() {
   Object.assign(A.dlg.v, info);
   if (!info.name) { A.dlg.err = 'ใส่ชื่อทริป'; renderDlg(); return; }
   if (info.start_date && info.end_date && info.end_date < info.start_date) { A.dlg.err = 'วันจบต้องไม่ก่อนวันเริ่ม'; renderDlg(); return; }
+  var tr = VM.tr || {}, ch = {};                               // ส่งเฉพาะช่องที่เปลี่ยนจริง (กันเขียนทับช่องที่ไม่ได้แตะ)
+  Object.keys(info).forEach(function (k) {
+    var cur = tr[k] == null ? '' : String(tr[k]);
+    if (info[k] === cur) return;
+    if (/^rate_/.test(k) && cur !== '' && info[k] !== '' && +info[k] === +cur) return;
+    ch[k] = info[k];
+  });
+  if (!Object.keys(ch).length) { closeDlg(); toast('ไม่มีอะไรเปลี่ยน'); return; }
   A.dlg.busy = true; A.dlg.err = null; renderDlg();
-  api('setTripInfo', { tripId: A.tripId, info: info }).then(function () { closeDlg(); toast('บันทึกข้อมูลทริปแล้ว'); return sync(false); })
+  api('setTripInfo', { tripId: A.tripId, info: ch }).then(function () { closeDlg(); toast('บันทึกข้อมูลทริปแล้ว'); return sync(false); })
     .catch(function (e) { if (A.dlg) { A.dlg.busy = false; A.dlg.err = errMsg(e); renderDlg(); } });
 }
 /* ---------------- สร้างทริปร่าง: เส้นทางเมืองก่อน แล้วค่อยเติมรายละเอียด ---------------- */
@@ -1077,9 +1113,33 @@ function aiLabel() { return A.features.search ? '' : '<div class="note t-lem">�
 function aiLbl(t) { return !A.features.ai ? 'ปิดชั่วคราว' : A.ai ? 'กำลังค้น… ' + A.ai : t; }
 function tripCities() { var c = []; VM.days.forEach(function (k) { var x = VM.city(k); if (k >= 1 && x && c.indexOf(x) < 0) c.push(x); }); return c; }
 function cityDates(c) { return VM.days.filter(function (k) { return k >= 1 && cityMatch(VM.city(k), c); }).map(function (k) { return ymd(VM.date(k)); }); }
-function prefsOf(kind) { var st = LS.get('sty', {}); return (STY[kind] || []).filter(function (s) { return st[s]; }); }
+function selOf(list) { var st = LS.get('sty', {}); return (list || []).filter(function (s) { return st[s]; }); }
+function catsOf(kind) { return selOf(STY[kind]); }
+function condsOf(kind) { return selOf(COND[kind]); }
+function prefsOf(kind) { return catsOf(kind).concat(condsOf(kind)); }          // ใช้เป็นคำใบ้ให้เส้นทาง/ที่พัก
+function countPlaces(kind, city, cat) {
+  return (kind === 'food' ? (VM.d.Food || []) : (VM.d.Places || [])).filter(function (p) { return cityMatch(p.city, city) && (!cat || p.subcategory === cat); }).length;
+}
+function anchorsFor(city) {                                      // ที่พักของเมืองนี้ ส่งให้ AI ใช้อ้างอิงระยะ (ใช้ที่จองแล้วก่อน ถ้าไม่มีใช้ร่าง)
+  var by = {}, all = [];
+  VM.nights.forEach(function (x) {
+    var s = x.s; if (!hasStay(s)) return;
+    var c = s.city || VM.city(x.k); if (!cityMatch(c, city)) return;
+    var key = String(s.hotel).toLowerCase() + (s.draft === 'Y' ? '|d' : '');
+    if (!by[key]) { by[key] = { name: s.hotel, area: String(s.address || '').slice(0, 80), dates: [], draft: s.draft === 'Y' }; all.push(by[key]); }
+    by[key].dates.push(ymd(x.date));
+  });
+  var booked = all.filter(function (a) { return !a.draft; });
+  return (booked.length ? booked : all).slice(0, 4).map(function (a) { return { name: a.name, area: a.area, dates: a.dates.slice(0, 6) }; });
+}
+function distTxt(p) {
+  var d = +p.dist_km;
+  if (p.near && d > 0) return 'ใกล้ ' + p.near + ' ~' + d + ' กม.';
+  if (d > 0) return '~' + d + ' กม. จากที่พัก';
+  return p.district ? 'ย่าน ' + p.district : '';
+}
 function aiBusy(t) { A.ai = t; render(); if (A.dlg) renderDlg(); }
-function aiSuggestRun(kind, cities, count) {
+function aiSuggestRun(kind, cities, count) {                      // ค้นเพิ่มแบบรอบเดียว (ใช้กับ "เสนอร้าน" "ปรับแผน" "Auto ร่างค้นเพิ่ม")
   if (!A.features.ai) { toast('AI ปิดชั่วคราว'); return Promise.resolve(); }
   cities = cities.filter(Boolean);
   if (!cities.length) { toast('ยังไม่รู้เมือง ใส่เมืองใน Schedule หรือที่พักก่อน'); return Promise.resolve(); }
@@ -1088,10 +1148,54 @@ function aiSuggestRun(kind, cities, count) {
   function next() {
     if (i >= cities.length) return Promise.resolve();
     var c = cities[i++]; aiBusy(c + (cities.length > 1 ? ' (' + i + '/' + cities.length + ')' : ''));
-    return api('aiSuggest', { tripId: A.tripId, kind: kind, city: c, prefs: prefsOf(kind), count: count, dates: cityDates(c) }).then(function (r) { total += r.added || 0; return next(); });
+    return api('aiSuggest', { tripId: A.tripId, kind: kind, city: c, cat: '', conds: [], ring: 'any', count: count, anchors: anchorsFor(c), dates: cityDates(c).slice(0, 10) }).then(function (r) { total += r.added || 0; return next(); });
   }
   return next().then(function () { A.ai = null; toast(total ? 'เพิ่ม' + (kind === 'food' ? 'ร้าน' : 'สถานที่') + 'ใหม่ ' + total + ' แห่ง' : 'ไม่เจอรายการใหม่'); return sync(false); })
     .catch(function (e) { A.ai = null; toast(errMsg(e)); render(); if (A.dlg) renderDlg(); });
+}
+/* Generate Top N: ทีละหมวด ทีละเมือง · วงใกล้ที่พักก่อน ถ้าไม่ครบจึงขยายไปไกลขึ้น · ไม่ครบ N = AI มีให้แค่นี้ ไม่แต่งเพิ่ม */
+function genRun(kind, cities, cats, n, opt) {
+  opt = opt || {};
+  if (!A.features.ai) { toast('AI ปิดชั่วคราว'); return Promise.resolve(); }
+  cities = cities.filter(Boolean);
+  if (!cities.length) { toast('ยังไม่รู้เมือง ใส่เมืองใน Schedule หรือที่พักก่อน'); return Promise.resolve(); }
+  if (!navigator.onLine) { toast('ต้องมีอินเทอร์เน็ต'); return Promise.resolve(); }
+  if (A.gen && !A.gen.fin) return Promise.resolve();
+  var plan = [], cs = cats && cats.length ? cats : [''];
+  cities.forEach(function (c) { cs.forEach(function (ct) { plan.push({ c: c, ct: ct }); }); });
+  var g = A.gen = { kind: kind, total: plan.length, i: 0, label: '', stop: false, fin: false, lines: [], added: 0, err: '' };
+  A.ui.col['sty' + kind] = true;
+  var conds = condsOf(kind), thing = kind === 'food' ? 'ร้าน' : 'ที่';
+  function line(p, txt, cls) { g.lines.push({ c: p.c, ct: p.ct || 'ยอดนิยมโดยรวม', t: txt, k: cls || '' }); }
+  function ask(p, ring, count) {
+    return api('aiSuggest', { tripId: A.tripId, kind: kind, city: p.c, cat: p.ct, conds: conds, ring: ring, count: count, anchors: anchorsFor(p.c), dates: cityDates(p.c).slice(0, 10) });
+  }
+  function step() {
+    if (g.i >= plan.length || g.stop) return Promise.resolve();
+    var p = plan[g.i]; g.i++;
+    var tag = p.c + (p.ct ? ' · ' + p.ct : ' · ยอดนิยมโดยรวม') + ' (' + g.i + '/' + g.total + ')';
+    g.label = tag; aiBusy(tag);
+    var have = opt.more ? 0 : countPlaces(kind, p.c, p.ct), need = n - have;
+    if (need <= 0) { line(p, 'มีครบ ' + n + ' ' + thing + ' แล้ว ข้ามไป', 'skip'); return step(); }
+    var near = 0, far = 0;
+    return ask(p, opt.more ? 'any' : 'near', need).then(function (r1) {
+      near = r1.added || 0; g.added += near;
+      var left = need - near;
+      if (opt.more || left <= 0 || g.stop) return null;
+      g.label = tag + ' · ขยายไปย่านที่ไกลกว่า'; aiBusy(g.label);
+      return ask(p, 'far', left).then(function (r2) { far = r2.added || 0; g.added += far; });
+    }).then(function () {
+      var got = near + far, short = got < need;
+      line(p, '+' + got + ' ' + thing + (far ? ' (ใกล้ที่พัก ' + near + ' · ย่านไกลกว่า ' + far + ')' : '') + (short ? ' · ไม่ครบ ' + need + ' ตามที่ AI ตอบ' : ''), got ? (short ? 'warn' : 'ok') : 'warn');
+      return step();
+    });
+  }
+  return step().catch(function (e) { g.err = errMsg(e); line(plan[Math.max(0, g.i - 1)] || { c: '', ct: '' }, 'หยุดกลางทาง: ' + g.err + ' (ที่ได้แล้วยังเก็บไว้)', 'err'); })
+    .then(function () {
+      g.fin = true; A.ai = null;
+      toast(g.added ? 'เพิ่ม' + (kind === 'food' ? 'ร้าน' : 'สถานที่') + 'ใหม่ ' + g.added + ' แห่ง' + (g.stop ? ' (หยุดตามสั่ง)' : '') : (g.err || 'ไม่เจอรายการใหม่'));
+      return sync(false);
+    }).then(function () { render(); if (A.dlg) renderDlg(); });
 }
 function aiStay(k) {
   if (!A.features.ai) { toast('AI ปิดชั่วคราว'); return; }
@@ -1316,7 +1420,10 @@ function onClick(e) {
     case 'listen': listen(); return;
     case 'saytext': var ta = document.getElementById('sayText'); aiFill(null, ta ? ta.value : ''); return;
     case 'gcity': u.gcity = k; break;
-    case 'gensug': var cs = u.gcity === 'ทุกเมือง' ? tripCities() : [u.gcity]; aiSuggestRun(u.exp, cs, 6); return;
+    case 'gensug': var cs = u.gcity === 'ทุกเมือง' ? tripCities() : [u.gcity]; genRun(u.exp, cs, catsOf(u.exp), GEN_N); return;
+    case 'genmore': genRun(u.exp, [k], u.sub && u.sub !== 'ทั้งหมด' ? [u.sub] : [], GEN_N, { more: true }); return;
+    case 'genstop': if (A.gen && !A.gen.fin) { A.gen.stop = true; toast('จะหยุดหลังรอบที่กำลังทำอยู่เสร็จ'); } break;
+    case 'gendone': A.gen = null; break;
     case 'aimeal': aiSuggestRun('food', [VM.city(u.day)], 5); return;
     case 'aiadj': var ax = VM.sch.filter(function (x) { return x.id === k; })[0]; if (ax) aiSuggestRun(ax.type === 'food' ? 'food' : 'see', [VM.city(ax._day)], 5); return;
     case 'aistay': aiStay(+k); return;
@@ -1586,7 +1693,7 @@ function extraAlerts() {
   var rr = ruleRound(), rd = (VM.d.Checklist || []).filter(function (c) { return isRule(c) && ruleDue(c); });
   if (rd.length) a.push(['chk', 'ถึงรอบตรวจกฎเข้าประเทศ (' + rr.label + 'ก่อนเดินทาง) ' + rd.length + ' รายการ', 'gock']);
   else if (rr && canE() && intlTrip() && !(VM.d.Checklist || []).some(isRule)) a.push(['chk', 'ถึงรอบตรวจกฎเข้าประเทศแล้ว (' + rr.label + 'ก่อนเดินทาง) แต่ยังไม่มีรายการตรวจ · เพิ่มจากชุดมาตรฐาน', 'stdkits']);
-  if (isO() && A.T && !(A.T.v >= 6)) a.push(['alr', 'Apps Script ยังเป็นเวอร์ชันเก่า (ต่ำกว่า v6) · วาง Code.gs ใหม่แล้ว Deploy › New version', '']);
+  if (isO() && A.T && !(A.T.v >= 8)) a.push(['alr', 'Apps Script ยังเป็นเวอร์ชันเก่า (ต่ำกว่า v8) · วาง Code.gs และ AI.gs ใหม่ แล้ว Deploy › New version · จากนั้นรัน checkDates_v8 และ migrate_dates_v8', '']);
   var dc = dupCands(); if (dc.length) a.push(['alr', 'พบรายการใน Schedule ที่ซ้ำกับหน้าเดินทาง ' + dc.length + ' รายการ', 'dedupe']);
   var today = ymd(new Date()), soon = ymd(addD(new Date(), 7));
   var due = (VM.d.Checklist || []).filter(function (c) { return c.auto !== 'Y' && c.done !== 'Y' && !isRule(c) && c.due_date && c.due_date <= soon && (!VM.hasDates || c.due_date <= ymd(VM.end)); });
@@ -2504,7 +2611,7 @@ function fillRuleLinks() {                                   // ลิงก์�
 }
 
 /* ---------------- แนบใบจอง: AI อ่านทั้งหมด ---------------- */
-function smartBtn() { return canE() ? '<button type="button" class="btn ai full" data-a="smart"' + aiDis() + '>' + ic('clip') + aiLbl('แนบใบจอง / ภาพหน้าจอ (AI อ่านให้ทั้งหมด)') + '</button>' : ''; }
+function smartBtn() { return canE() ? '<button type="button" class="btn ai full" style="white-space:normal;text-align:center;padding-top:6px;padding-bottom:6px" data-a="smart"' + aiDis() + '>' + ic('clip') + aiLbl('แนบใบจอง / ภาพหน้าจอ (AI อ่านให้ทั้งหมด)') + '</button>' : ''; }
 function smartBar() { return canE() ? '<div style="margin-bottom:12px">' + smartBtn() + '</div>' : ''; }
 function dlgSmart() {
   var s = A.dlg.s, h = '<div class="dh"><h1 style="font-size:20px">แนบใบจอง / ภาพหน้าจอ</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div>';
