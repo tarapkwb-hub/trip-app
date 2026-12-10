@@ -1,5 +1,5 @@
 /* Trip App service worker */
-var CACHE = 'trip-app-v1.9.0';
+var CACHE = 'trip-app-v2.0.0';
 var ASSETS = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));

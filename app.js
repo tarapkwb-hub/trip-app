@@ -1,10 +1,10 @@
-/* Trip App · PWA v1.9.0 (เลือกวันจากปุ่มวันของทริป · พิมพ์เวลา 2215 · เวลาถึงข้ามวันอัตโนมัติ · เตือนลำดับขาไป-กลับทันที · เอา Generate / Auto ร่าง / สร้างทริปร่างออก) */
+/* Trip App · PWA v2.0.0 (นำเข้าไฟล์แผน Excel/รูป/PDF · แผนของฉัน/แผนคนอื่น · โน้ตของทริป · ช่วงว่างใน Schedule · วางลิงก์ Google Maps) */
 (function () {
 'use strict';
 var CFG = {
   API: 'https://script.google.com/macros/s/AKfycbw6s4235-IZMceOAFJY1htqpkMwo-0MYYyAjJRmz08Y5SJiswGrPFL0b12Sa_QCQ3xj9Q/exec',
   CLIENT_ID: '779761766924-up6lk96eann8amo7oifo5c9b7huf8hn0.apps.googleusercontent.com',
-  VERSION: '1.9.0'
+  VERSION: '2.0.0'
 };
 var ROOT = document.getElementById('app');
 (function () {
@@ -25,6 +25,7 @@ var ROOT = document.getElementById('app');
       '.dchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin-top:4px}.dchips .chip{min-height:40px;padding:0 10px;flex:0 0 auto;font-size:13px;box-shadow:none;border:1px solid var(--line2)}' +
       '.tline{display:flex;gap:8px;align-items:flex-end}.tline label.f{flex:1;min-width:0}.tline .btn{flex:0 0 auto;margin-bottom:0}' +
       '.lw .note{margin:6px 0 0}' +
+      '.gap{padding:2px 0 2px 76px}.gapb{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:1.5px dashed var(--line2);border-radius:14px;background:transparent;color:var(--mute);font-size:13px;padding:0 12px;text-align:left}.gapb .num{font-weight:700;color:var(--ink)}' +
       'input.in[type=date],input.in[type=datetime-local],input.in[type=time]{padding-left:8px;padding-right:6px;font-size:15px;min-width:0}' +
       '#printRoot{display:none}' +
     '@media print{body>*{display:none!important}body>#printRoot{display:block!important;color:#000;background:#fff;font:11pt/1.45 "Noto Sans Thai",Sarabun,system-ui,sans-serif;padding:8mm}#printRoot h1{font-size:20pt;margin:0 0 2mm}#printRoot h2{font-size:14pt;margin:6mm 0 2mm;border-bottom:1px solid #999}#printRoot h3{font-size:12pt;margin:3mm 0 1mm}#printRoot table{border-collapse:collapse;width:100%;margin-bottom:2mm}#printRoot th,#printRoot td{border:1px solid #bbb;padding:1.5mm 2mm;text-align:left;vertical-align:top;font-size:10pt}#printRoot th{background:#e8f0fe}#printRoot tr,#printRoot .day{page-break-inside:avoid}#printRoot .t{white-space:nowrap;width:14mm}#printRoot .px{color:#444;font-size:9.5pt}}';
@@ -201,7 +202,11 @@ function sync(full) {
   return p.then(function () {
     if (!A.tripId) return;
     var ob = outbox(), step = Promise.resolve();
-    if (ob.length && A.T) step = api('push', { tripId: A.tripId, ops: ob }).then(function (r) { afterPush(ob, r); });
+    if (ob.length && A.T) step = (function pushAll(tried) {      // ส่งทีละไม่เกิน 150 รายการ (Apps Script รับได้ไม่เกิน 200 ต่อครั้ง)
+      var ch = outbox().filter(function (o) { return !tried[o.opId]; }).slice(0, 150); if (!ch.length) return Promise.resolve();
+      ch.forEach(function (o) { tried[o.opId] = 1; });
+      return api('push', { tripId: A.tripId, ops: ch }).then(function (r) { afterPush(ch, r); return pushAll(tried); });
+    })({});
     return step.then(function () { return api('getTrip', { tripId: A.tripId }); }).then(function (t) {
       A.T = t;
       outbox().forEach(applyLocal);
@@ -500,7 +505,7 @@ function vTrip() {
   var h = '<div class="card hero"><span class="sun"></span><span class="cloud"></span><div class="route"><span>' + esc(tr.origin || '') + '</span><span class="dash"></span>' + ic('pln') + '<span class="dash"></span><span>' + esc(dest) + '</span></div>' +
     '<div class="count num">' + (!VM.hasDates ? '–' : dd > 0 ? dd + ' วัน' : inTrip ? 'เที่ยวอยู่!' : 'จบทริปแล้ว') + '</div><div style="position:relative;font-size:14px">' + (!VM.hasDates ? 'ยังไม่ได้ตั้งวันที่ทริป' : (dd > 0 ? 'ก่อนออกเดินทาง · ' : '') + dshort(VM.start) + ' – ' + dshort(VM.end)) + '</div>' +
     '<div class="stats"><div><b class="num">' + VM.n + '</b><span>วัน</span></div><div><b class="num">' + VM.bed.length + '</b><span>คืน</span></div><div><b class="num">' + cities.length + '</b><span>เมือง</span></div><div><b class="num">' + VM.bed.filter(function (x) { return hasStay(x.s) && x.s.draft !== 'Y'; }).length + '/' + VM.bed.length + '</b><span>ที่พัก</span></div></div>' +
-    (canE() ? '<div style="position:relative;margin-bottom:8px">' + smartBtn() + '</div>' : '') +
+    (canE() ? '<div style="position:relative;margin-bottom:8px">' + smartBtn() + planBtn() + '</div>' : '') +
     '<div class="two" style="position:relative;margin-top:8px"><button type="button" class="btn" data-a="export">' + ic('dl') + 'Export</button></div></div>';
   var au = alerts();
   h += sec('alert', 'alr', 't-lem', 'สิ่งที่ต้องจัดการ', au.length, au.length ? au.map(function (x) { return '<div class="row">' + ic(x[0]) + '<div class="grow">' + esc(x[1]) + '</div>' + (x[2] ? '<button type="button" class="btn sm" data-a="' + x[2] + '"' + (x[3] != null ? ' data-k="' + esc(x[3]) + '"' : '') + '>ดู</button>' : '') + '</div>'; }).join('') : '<div class="mu">ไม่มีเรื่องค้าง</div>', true);
@@ -517,6 +522,7 @@ function vTrip() {
   });
   tl += A.canCreate ? '<button type="button" class="btn full" style="margin-top:8px" data-a="newtrip">' + ic('pls') + 'สร้างทริปใหม่</button>' : '<div class="mu" style="margin-top:8px">สร้างทริปใหม่ได้เฉพาะบัญชีที่ได้รับสิทธิ์ ขอสิทธิ์ได้จากเจ้าของระบบ</div>';
   h += sec('trips', 'lug', 't-lav', 'ทริปทั้งหมด', A.trips.length, tl, false);
+  h += sec('notes', 'doc', 't-lem', 'โน้ตของทริป', (VM.d.Notes || []).length, vNotes(), false);
   h += sec('info', 'cfg', 't-sky', 'ข้อมูลทริป', '', vInfo(), false);
   h += sec('mem', 'usr', 't-sky', 'สมาชิก', (VM.d.Members || []).length, vMem(), false);
   var cf = (VM.d.Conflicts || []).length, rj = rejected().length;
@@ -631,10 +637,12 @@ function vSch() {
     h += '<div class="card"><div class="dh"><h3>ร้านสำหรับมื้อ' + MS[A.ui.meal] + '</h3><button type="button" class="ibtn" data-a="mealx" aria-label="ปิด">' + ic('x') + '</button></div>' + (fs.length ? fs.map(function (p) { return '<div class="alt"><div><h3>' + esc(p.name) + '</h3><div class="mu">' + esc(p.subcategory || '') + '</div></div><button type="button" class="btn pri sm" data-a="mealadd" data-k="' + esc(p.id) + '">ใส่</button></div>'; }).join('') : '<div class="mu">ยังไม่มีร้านใน ' + esc(c) + ' ที่เก็บไว้</div>') + '<div class="mu" style="margin-top:8px">เพิ่มร้านที่อยากกินได้ที่แท็บสำรวจ › กิน</div></div>';
   }
   var it = items(k);
-  if (!it.length) return h + '<div class="empty"><h3>ยังไม่มีแผนวันนี้</h3><div class="mu">กด ＋ เพื่อเพิ่มกิจกรรม หรือเลือกจากที่อยากไปในแท็บสำรวจ (ปุ่ม ＋ ข้างชื่อสถานที่)</div></div>';
+  if (!it.length) return h + '<div class="empty"><h3>ยังไม่มีแผนวันนี้</h3><div class="mu">กด ＋ เพื่อเพิ่มกิจกรรม หรือเลือกจากที่อยากไปในแท็บสำรวจ (ปุ่ม ＋ ข้างชื่อสถานที่)</div></div>' + gapHtml(k, dayGaps(k, it), 0);
   var cfl = {}; (VM.d.Conflicts || []).forEach(function (x) { if (x.entity === 'Schedule') cfl[x.row_id] = x; });
   h += '<div class="tl">';
+  var gps = dayGaps(k, it);
   it.forEach(function (x, j) {
+    h += gapHtml(k, gps, j);
     var cc = CAT[x.type] || CAT.see, op = A.ui.open === x.id, cf = cfl[x.id], tg = x.type === 'food' && x.meal ? 'มื้อ' + MS[x.meal] : cc[0];
     h += '<div class="stop' + (x.draft === 'Y' ? ' draft' : '') + (x.status === 'done' ? ' done' : '') + '"><div class="tm num">' + (x._t || '–') + '</div><div class="rail"><span class="dotc ' + cc[1] + '">' + ic(cc[2]) + '</span></div><div><button type="button" class="rowb" data-a="open" data-k="' + esc(x.id) + '" aria-expanded="' + op + '"><span class="nm">' + esc(x.title) + '</span>' + (x.draft === 'Y' ? '<span class="pill t-lav">ร่าง</span>' : '') + (cf ? '<span class="pill t-pin">ขัดแย้ง</span>' : '') + (x._dup ? '<span class="pill t-lem">ซ้ำ?</span>' : '') + (x._local ? '<span class="pill t-lem" title="รอส่ง">•</span>' : '') + '<span class="chev mu">' + ic('dn') + '</span></button>';
     if (op) {
@@ -659,7 +667,7 @@ function vSch() {
     }
     h += '</div></div>';
   });
-  return h + '</div>';
+  return h + gapHtml(k, gps, it.length) + '</div>';
 }
 function cityMatch(a, b) { a = String(a || '').toLowerCase(); b = String(b || '').toLowerCase(); if (!a || !b) return false; return a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0 || a.split(/[\s,\/]+/).some(function (w) { return w.length > 3 && b.indexOf(w) >= 0; }); }
 
@@ -740,6 +748,7 @@ function genPanel(kind) {
 }
 function vExp() {
   var kind = A.ui.exp, L = kind === 'see' ? (VM.d.Places || []) : (VM.d.Food || []), h = segs('exp', [['see', 'เที่ยว', 'mtn'], ['food', 'กิน', 'fork']]), tint = kind === 'see' ? 't-min' : 't-pea';
+  if (canE()) h += '<div style="margin:-6px 0 10px">' + planBtn() + '</div>';
   if (canE()) h += '<div class="mu" style="margin:-4px 0 10px">คลัง' + (kind === 'see' ? 'ที่อยากไป' : 'ร้านที่อยากกิน') + ' · กด ＋ มุมขวาล่างเพื่อเพิ่ม แล้วกด ＋ ข้างชื่อเพื่อใส่ลง Schedule</div>';
   var subs = ['ทั้งหมด']; L.forEach(function (p) { if (p.subcategory && subs.indexOf(p.subcategory) < 0) subs.push(p.subcategory); }); if (subs.indexOf(A.ui.sub) < 0) A.ui.sub = 'ทั้งหมด';
   h += '<div class="filters">' + subs.map(function (s) { return '<button type="button" class="chip" data-a="sub" data-k="' + esc(s) + '" aria-pressed="' + (A.ui.sub === s) + '">' + esc(s) + '</button>'; }).join('') + '</div>';
@@ -932,7 +941,7 @@ function updDur() {                                              // อัปเ
 function dlgAdd() {
   var m = A.dlg.m, v = m.v, h = '<div class="dh"><h1 style="font-size:20px">' + (m.editId ? 'แก้ไข' : 'เพิ่ม') + ' · ' + CATN[m.cat] + '</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div>';
   if (!m.editId && !m.lock) h += '<div class="filters wrap" style="margin:0 0 8px;padding:0">' + ['act', 'stay', 'trn', 'see', 'food', 'ck'].map(function (c) { return '<button type="button" class="chip" data-a="mcat" data-k="' + c + '" aria-pressed="' + (m.cat === c) + '">' + CATN[c] + '</button>'; }).join('') + '</div>';
-  if ((!m.editId || m.cat === 'stay') && m.cat !== 'ck') h += aiInput(m);
+  if ((!m.editId || m.cat === 'stay') && m.cat !== 'ck' && m.cat !== 'note') h += aiInput(m);
   if (m.cat === 'stay') {
     h += '<div class="two"><label class="f">เช็กอิน<input class="in" type="date" data-f="checkin_date" value="' + esc(v.checkin_date) + '"></label><label class="f">เช็กเอาต์<input class="in" type="date" data-f="checkout_date" value="' + esc(v.checkout_date) + '"></label></div><div class="mu" id="stn" style="margin-top:4px">' + esc(nightsText(v.checkin_date, v.checkout_date)) + '</div>' +
       '<label class="f">โรงแรม<input class="in" data-f="hotel" value="' + esc(v.hotel) + '"></label><label class="f">เมือง<input class="in" data-f="city" value="' + esc(v.city) + '"></label><label class="f">ที่อยู่ (ใช้ให้คนขับดู)<input class="in" data-f="address" value="' + esc(v.address) + '"></label>' +
@@ -948,8 +957,10 @@ function dlgAdd() {
       '<div class="two"><label class="f">สถานะ<select class="in" data-f="status">' + opt(Object.keys(TSTAT).map(function (s) { return [s, TSTAT[s]]; }), v.status) + '</select></label><label class="f">ราคารวมของใบจอง<input class="in num" type="number" min="0" step="any" inputmode="decimal" data-f="amount" value="' + esc(v.amount) + '"></label></div>' +
       '<div class="two"><label class="f">สกุลเงิน<select class="in" data-f="currency">' + opt(curOpts(), v.currency) + '</select></label><label class="f">ลิงก์ใบจอง<input class="in" type="url" data-f="link" value="' + esc(v.link) + '"></label></div>' + (m.legs.length > 1 ? '<div class="mu" style="margin-top:6px">ราคารวมบันทึกที่ขาแรก · สถานะและลิงก์ใช้กับทุกขา</div>' : '');
   } else if (m.cat === 'see' || m.cat === 'food') {
-    h += '<label class="f">ชื่อ<input class="in" data-f="name" value="' + esc(v.name) + '"></label><div class="two"><label class="f">เมือง<input class="in" data-f="city" value="' + esc(v.city) + '"></label><label class="f">หมวดย่อย<input class="in" data-f="subcategory" list="subs" value="' + esc(v.subcategory) + '"></label></div><datalist id="subs">' + STY[m.cat].map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
+    h += '<label class="f">ลิงก์ Google Maps (วางแล้วแอปดึงชื่อให้)<input class="in" type="url" data-f="link" value="' + esc(v.link) + '" placeholder="https://maps.app.goo.gl/… หรือ google.com/maps/place/…"></label><label class="f">ชื่อ<input class="in" data-f="name" value="' + esc(v.name) + '"></label><div class="two"><label class="f">เมือง<input class="in" data-f="city" value="' + esc(v.city) + '"></label><label class="f">หมวดย่อย<input class="in" data-f="subcategory" list="subs" value="' + esc(v.subcategory) + '"></label></div><datalist id="subs">' + STY[m.cat].map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
       '<label class="f">รายละเอียดสั้น ๆ<input class="in" data-f="description" value="' + esc(v.description) + '"></label><div class="two"><label class="f">วันปิด<input class="in" data-f="closed_days" placeholder="เช่น จันทร์" value="' + esc(v.closed_days) + '"></label><label class="f">ราคา<input class="in" data-f="price_note" value="' + esc(v.price_note) + '"></label></div>';
+  } else if (m.cat === 'note') {
+    h += '<label class="f">หัวข้อ<input class="in" data-f="title" value="' + esc(v.title) + '" maxlength="120"></label><label class="f">รายละเอียด<textarea class="in" data-f="body" rows="5">' + esc(v.body) + '</textarea></label><label class="f">ลิงก์ (ถ้ามี)<input class="in" type="url" data-f="link" value="' + esc(v.link) + '" placeholder="https://"></label>';
   } else if (m.cat === 'ck') {
     h += '<label class="f">รายการ<input class="in" data-f="item" value="' + esc(v.item) + '"></label><div class="two"><label class="f">กลุ่ม<input class="in" data-f="group" list="ckg" value="' + esc(v.group || 'ก่อนเดินทาง') + '"></label><label class="f">กำหนด<input class="in" type="date" data-f="due_date" value="' + esc(v.due_date) + '"></label></div><datalist id="ckg"><option value="ก่อนเดินทาง"><option value="ของที่ต้องพก"><option value="ระหว่างทริป"></datalist>' + (!m.editId && trvs().length ? '<label class="f">ของใคร<select class="in" data-f="who"><option value="all">ทุกคน (ติ๊กรวมแถวเดียว)</option><option value="each">แยกรายคน (สร้างแถวให้ผู้ร่วมทริปทุกคน)</option></select></label>' : '') + '<label class="f">ลิงก์แหล่งข้อมูล (ถ้ามี)<input class="in" type="url" data-f="link" value="' + esc(v.link) + '" placeholder="https://"></label><label class="f">' + (isRule(v) ? 'ผลที่ตรวจพบ / หมายเหตุ' : 'หมายเหตุ') + '<input class="in" data-f="note" value="' + esc(v.note) + '"></label>';
   } else {
@@ -1174,9 +1185,14 @@ function saveAdd() {
     } else queue(legs.map(function (g, i) { return { entity: 'Transport', tempId: 'tmp_' + uid(), value: mk(g, i === 0) }; }), legs.length > 1 ? 'เพิ่มการเดินทาง ' + legs.length + ' ขาแล้ว' : 'เพิ่มการเดินทางแล้ว');
   } else if (m.cat === 'see' || m.cat === 'food') {
     need('name', 'ใส่ชื่อ'); if (!ok) return renderDlg();
-    var pent = m.cat === 'see' ? 'Places' : 'Food', pv = { city: v.city || '', subcategory: v.subcategory || '', name: v.name, description: v.description || '', closed_days: v.closed_days || '', price_note: v.price_note || '' };
+    var pent = m.cat === 'see' ? 'Places' : 'Food', pv = { city: v.city || '', subcategory: v.subcategory || '', name: v.name, description: v.description || '', closed_days: v.closed_days || '', price_note: v.price_note || '', link: /^https?:\/\//i.test(String(v.link || '').trim()) ? String(v.link).trim() : '' };
     if (m.editId) { var pr = (VM.d[pent] || []).filter(function (r) { return r.id === m.editId; })[0]; if (pr) edit(pent, m.editId, diff(pr, pv), 'บันทึกแล้ว'); }
     else addRow(pent, Object.assign({ source: 'manual' }, pv), 'เพิ่ม ' + v.name + ' แล้ว');
+  } else if (m.cat === 'note') {
+    need('title', 'ใส่หัวข้อ'); if (!ok) return renderDlg();
+    var nv = { title: String(v.title).trim(), body: String(v.body || '').trim(), link: /^https?:\/\//i.test(String(v.link || '').trim()) ? String(v.link).trim() : '' };
+    if (m.editId) { var nr = (VM.d.Notes || []).filter(function (r) { return r.id === m.editId; })[0]; if (nr) edit('Notes', m.editId, diff(nr, nv), 'บันทึกแล้ว'); }
+    else addRow('Notes', Object.assign({ source: '' }, nv), 'เพิ่มโน้ตแล้ว');
   } else if (m.cat === 'ck') {
     need('item', 'ใส่รายการ'); if (!ok) return renderDlg();
     var cv = { group: v.group || 'ก่อนเดินทาง', item: v.item, due_date: v.due_date || '', link: String(v.link || '').trim(), note: String(v.note || '').trim() };
@@ -1399,9 +1415,9 @@ function closeDlg(fromPop) { if (!A.dlg) return; if (A.dlg.url) { try { URL.revo
 window.addEventListener('popstate', function () { if (A.dlg) closeDlg(true); });
 function renderDlg() {
   var el = document.getElementById('dlg');
-  if (el && A.dlg) { if (A.dlg.t === 'route') readRoute(); else if (A.dlg.t === 'tripinfo') Object.assign(A.dlg.v, readForm()); else if (A.dlg.t === 'updoc') readUp(); else if (A.dlg.t === 'export') readX(); else if (A.dlg.t === 'review') rvRead(); }   // กัน sync เบื้องหลังล้างข้อความที่กำลังพิมพ์
+  if (el && A.dlg) { if (A.dlg.t === 'route') readRoute(); else if (A.dlg.t === 'tripinfo') Object.assign(A.dlg.v, readForm()); else if (A.dlg.t === 'updoc') readUp(); else if (A.dlg.t === 'export') readX(); else if (A.dlg.t === 'review') rvRead(); else if (A.dlg.t === 'planrv') pvRead(); }   // กัน sync เบื้องหลังล้างข้อความที่กำลังพิมพ์
   if (!A.dlg) { if (el) el.remove(); return; }
-  var html = A.dlg.t === 'auto' ? dlgAuto() : A.dlg.t === 'taxi' ? dlgTaxi() : A.dlg.t === 'newtrip' ? dlgNewTrip() : A.dlg.t === 'deltrip' ? dlgDelTrip() : A.dlg.t === 'tripinfo' ? dlgTripInfo() : A.dlg.t === 'route' ? dlgRoute() : A.dlg.t === 'std' ? dlgStd() : A.dlg.t === 'dedupe' ? dlgDedupe() : A.dlg.t === 'export' ? dlgExport() : A.dlg.t === 'updoc' ? dlgUp() : A.dlg.t === 'doc' ? dlgDoc() : A.dlg.t === 'review' ? dlgReview() : A.dlg.t === 'smart' ? dlgSmart() : A.dlg.t === 'fixtrip' ? dlgFixTrip() : dlgAdd();
+  var html = A.dlg.t === 'auto' ? dlgAuto() : A.dlg.t === 'taxi' ? dlgTaxi() : A.dlg.t === 'newtrip' ? dlgNewTrip() : A.dlg.t === 'deltrip' ? dlgDelTrip() : A.dlg.t === 'tripinfo' ? dlgTripInfo() : A.dlg.t === 'route' ? dlgRoute() : A.dlg.t === 'std' ? dlgStd() : A.dlg.t === 'dedupe' ? dlgDedupe() : A.dlg.t === 'export' ? dlgExport() : A.dlg.t === 'updoc' ? dlgUp() : A.dlg.t === 'doc' ? dlgDoc() : A.dlg.t === 'review' ? dlgReview() : A.dlg.t === 'smart' ? dlgSmart() : A.dlg.t === 'fixtrip' ? dlgFixTrip() : A.dlg.t === 'plan' ? dlgPlan() : A.dlg.t === 'planrv' ? dlgPlanRv() : A.dlg.t === 'gap' ? dlgGap() : dlgAdd();
   if (!el) { el = document.createElement('dialog'); el.id = 'dlg'; el.setAttribute('aria-label', 'หน้าต่าง'); document.body.appendChild(el); el.addEventListener('cancel', function (e) { e.preventDefault(); closeDlg(); }); el.addEventListener('click', onClick); el.addEventListener('change', onChange); }
   var sc0 = 0, same = el.getAttribute('data-t') === A.dlg.t;
   if (same) { var d0 = el.querySelector('.dlg'); if (d0) sc0 = d0.scrollTop; }             // วาดหน้าต่างใหม่แล้วคงตำแหน่งเลื่อนไว้
@@ -1590,7 +1606,7 @@ function onClick(e) {
     case 'editplace': var pe = ((l === 'see' ? VM.d.Places : VM.d.Food) || []).filter(function (x) { return x.id === k; })[0]; if (pe) openAdd(l, { v: Object.assign({}, pe), editId: k, lock: true }); return;
     case 'delplace': var pdl = ((l === 'see' ? VM.d.Places : VM.d.Food) || []).filter(function (x) { return x.id === k; })[0]; if (pdl && confirm('ลบ "' + pdl.name + '" ?')) { u.open = null; delRow(l === 'see' ? 'Places' : 'Food', k, 'ลบแล้ว · ย้อนได้ในประวัติการแก้ไขหลังซิงก์'); } return;
     case 'deledit':
-      var dm = A.dlg && A.dlg.m, dmap = { act: 'Schedule', stay: 'Stay', trn: 'Transport', see: 'Places', food: 'Food', ck: 'Checklist' };
+      var dm = A.dlg && A.dlg.m, dmap = { act: 'Schedule', stay: 'Stay', trn: 'Transport', see: 'Places', food: 'Food', ck: 'Checklist', note: 'Notes' };
       var did = dm ? (dm.cat === 'stay' ? dm.stayRow : dm.editId) : null;
       if (!dm || !did || !confirm('ลบรายการนี้?')) return;
       delRow(dmap[dm.cat], did, 'ลบแล้ว · ย้อนได้ในประวัติการแก้ไขหลังซิงก์'); closeDlg(); return;
@@ -1630,6 +1646,17 @@ function onClick(e) {
       if (!isO()) { toast('เจ้าของทริปเท่านั้นที่แก้ข้อมูลทริปได้'); return; }
       online(function () { return api('setTripInfo', { tripId: A.tripId, info: { start_date: VM.tr.start_date, end_date: VM.tr.end_date } }).then(function () { toast('ซิงก์วันที่ในรายการทริปแล้ว'); return sync(true); }); }); return;
     case 'aicountry': aiCountryRun(false); return;
+    case 'plan': openPlan(); return;
+    case 'pmode': A.dlg.p.mode = k; renderDlg(); return;
+    case 'prun': planRun(); return;
+    case 'pshift': pvRead(); A.dlg.pv.shift += +k; pvEval(A.dlg.pv, true); renderDlg(); return;
+    case 'pvsave': pvSave(); return;
+    case 'gap': var gq = k.split('|'); showDlg({ t: 'gap', g: { k: +gq[0], from: +gq[1], to: +gq[2] } }); return;
+    case 'gapput': var gpp = ((l === 'food' ? VM.d.Food : VM.d.Places) || []).filter(function (x) { return x.id === k; })[0]; if (gpp) gapPut(gpp, l); return;
+    case 'gapnew': var gt = ((document.getElementById('gapT') || {}).value || '').trim(); if (!gt) { toast('พิมพ์ชื่อกิจกรรมก่อน'); return; } gapPut(null, 'see', gt); return;
+    case 'addnote': openAdd('note', { lock: true }); return;
+    case 'editnote': var ne = (VM.d.Notes || []).filter(function (x) { return x.id === k; })[0]; if (ne) openAdd('note', { v: Object.assign({}, ne), editId: k, lock: true }); return;
+    case 'delnote': var nd0 = (VM.d.Notes || []).filter(function (x) { return x.id === k; })[0]; if (nd0 && confirm('ลบโน้ต "' + nd0.title + '" ?')) { u.open = null; delRow('Notes', k, 'ลบโน้ตแล้ว · ย้อนได้ในประวัติการแก้ไข'); } return;
     default: return;
   }
   render();
@@ -1647,6 +1674,10 @@ function makeTrip() {
 }
 function onChange(e) {
   var t = e.target;
+  if (t.getAttribute('data-x') === 'planfile' && t.files && t.files.length) { planFiles(t.files); return; }
+  if (t.hasAttribute('data-psh') && A.dlg && A.dlg.p) { var ps0 = A.dlg.p.sheets[+t.getAttribute('data-psh')]; if (ps0) ps0.sel = t.checked; renderDlg(); return; }
+  if (t.hasAttribute('data-pva') || t.hasAttribute('data-pvp') || t.hasAttribute('data-pvc') || t.hasAttribute('data-pvn')) { pvRead(); renderDlg(); return; }
+  if (t.getAttribute('data-f') === 'link' && A.dlg && A.dlg.m && (A.dlg.m.cat === 'see' || A.dlg.m.cat === 'food')) { var mn = nameFromMaps(t.value), ni = document.querySelector('dialog [data-f=name]'); if (mn && ni && !ni.value.trim()) ni.value = mn; return; }
   if (t.hasAttribute('data-rvinc')) { rvRead(); renderDlg(); return; }
   if (t.hasAttribute('data-rv')) { rvRead(); rvUpd(); return; }
   if (t.getAttribute('data-x') === 'smartfile' && t.files && t.files.length) { smartChosen(t.files); return; }
@@ -1776,7 +1807,7 @@ function extraAlerts() {
   var rr = ruleRound(), rd = (VM.d.Checklist || []).filter(function (c) { return isRule(c) && ruleDue(c); });
   if (rd.length) a.push(['chk', 'ถึงรอบตรวจกฎเข้าประเทศ (' + rr.label + 'ก่อนเดินทาง) ' + rd.length + ' รายการ', 'gock']);
   else if (rr && canE() && intlTrip() && !(VM.d.Checklist || []).some(isRule)) a.push(['chk', 'ถึงรอบตรวจกฎเข้าประเทศแล้ว (' + rr.label + 'ก่อนเดินทาง) แต่ยังไม่มีรายการตรวจ · เพิ่มจากชุดมาตรฐาน', 'stdkits']);
-  if (isO() && A.T && !(A.T.v >= 8)) a.push(['alr', 'Apps Script ยังเป็นเวอร์ชันเก่า (ต่ำกว่า v8) · วาง Code.gs และ AI.gs ใหม่ แล้ว Deploy › New version · จากนั้นรัน checkDates_v8 และ migrate_dates_v8', '']);
+  if (isO() && A.T && !(A.T.v >= 9)) a.push(['alr', 'Apps Script ยังเป็นเวอร์ชันเก่า (ต่ำกว่า v9) · วาง Code.gs และ AI.gs ใหม่ แล้ว Deploy › New version' + (A.T.v >= 8 ? '' : ' · จากนั้นรัน checkDates_v8 และ migrate_dates_v8'), '']);
   var dc = dupCands(); if (dc.length) a.push(['alr', 'พบรายการใน Schedule ที่ซ้ำกับหน้าเดินทาง ' + dc.length + ' รายการ', 'dedupe']);
   var today = ymd(new Date()), soon = ymd(addD(new Date(), 7));
   var due = (VM.d.Checklist || []).filter(function (c) { return c.auto !== 'Y' && c.done !== 'Y' && !isRule(c) && c.due_date && c.due_date <= soon && (!VM.hasDates || c.due_date <= ymd(VM.end)); });
@@ -2944,6 +2975,341 @@ function ratesNeeded() {
   return Object.keys(set).sort();
 }
 
+/* ======================================================================
+   v2.0 · นำเข้าไฟล์แผน (Excel / รูป / PDF) · แผนของฉัน / แผนคนอื่น (ร่าง) · โน้ตของทริป · ช่วงว่างใน Schedule · วางลิงก์ Google Maps
+   ====================================================================== */
+Object.assign(ERR, { XLSX_BAD: 'อ่านไฟล์ Excel นี้ไม่ได้ (รองรับ .xlsx)', XLSX_NO_INFLATE: 'เบราว์เซอร์นี้แตกไฟล์ Excel ไม่ได้ ลองอัปเดต Chrome หรือแคปหน้าจอเป็นรูปแทน', PLAN_OLD_SCRIPT: 'ต้องอัปเดต Apps Script เป็น v9 ก่อน (วาง Code.gs และ AI.gs ใหม่ แล้ว Deploy › New version)' });
+CATN.note = 'โน้ต';
+function normNm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, ''); }
+
+/* ---------------- อ่าน .xlsx ในเครื่อง (ไม่ต้องใช้ไลบรารีภายนอก) ---------------- */
+function inflateRaw(u8a) {
+  if (typeof DecompressionStream === 'undefined') return Promise.reject(code('XLSX_NO_INFLATE'));
+  var ds = new DecompressionStream('deflate-raw'), w = ds.writable.getWriter();
+  w.write(u8a); w.close();
+  return new Response(ds.readable).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+}
+function unzipXlsx(buf) {
+  var u = new Uint8Array(buf), dv = new DataView(buf), eo = -1;
+  for (var i = u.length - 22; i >= Math.max(0, u.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break; }
+  if (eo < 0) return Promise.reject(code('XLSX_BAD'));
+  var n = dv.getUint16(eo + 10, true), off = dv.getUint32(eo + 16, true), ents = {}, td = new TextDecoder();
+  for (var k = 0; k < n; k++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) return Promise.reject(code('XLSX_BAD'));
+    var meth = dv.getUint16(off + 10, true), csz = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lo = dv.getUint32(off + 42, true);
+    ents[td.decode(u.subarray(off + 46, off + 46 + nl))] = { m: meth, c: csz, lo: lo };
+    off += 46 + nl + xl + cl;
+  }
+  function get(name) {
+    var e = ents[name]; if (!e) return Promise.resolve(null);
+    var s = e.lo + 30 + dv.getUint16(e.lo + 26, true) + dv.getUint16(e.lo + 28, true), data = u.subarray(s, s + e.c);
+    return (e.m === 0 ? Promise.resolve(data) : e.m === 8 ? inflateRaw(data) : Promise.reject(code('XLSX_BAD'))).then(function (b) { return td.decode(b); });
+  }
+  return Promise.resolve({ get: get, names: Object.keys(ents) });
+}
+function xmlDoc(s) { return new DOMParser().parseFromString(s, 'application/xml'); }
+function xEls(d, tag) { return Array.prototype.slice.call(d.getElementsByTagNameNS('*', tag)); }
+function colIdx(ref) { var m = String(ref || '').match(/^([A-Z]+)/), n = 0; if (!m) return -1; for (var i = 0; i < m[1].length; i++) n = n * 26 + m[1].charCodeAt(i) - 64; return n - 1; }
+function serialToStr(v, withTime) {
+  var ms = Math.round((v - 25569) * 864e5), d = new Date(ms), ds = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+  if (v < 1) return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+  return withTime && (d.getUTCHours() || d.getUTCMinutes()) ? ds + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) : ds;
+}
+function readXlsx(file) {
+  return file.arrayBuffer().then(unzipXlsx).then(function (z) {
+    return Promise.all(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml'].map(z.get)).then(function (r) {
+      if (!r[0]) throw code('XLSX_BAD');
+      var wb = xmlDoc(r[0]), rels = r[1] ? xmlDoc(r[1]) : null, tgt = {};
+      if (rels) xEls(rels, 'Relationship').forEach(function (e) { tgt[e.getAttribute('Id')] = e.getAttribute('Target'); });
+      var ss = r[2] ? xEls(xmlDoc(r[2]), 'si').map(function (si) { return xEls(si, 't').map(function (t) { return t.textContent; }).join(''); }) : [];
+      var dateXf = [];
+      if (r[3]) {
+        var st = xmlDoc(r[3]), custom = {};
+        xEls(st, 'numFmt').forEach(function (f) { custom[f.getAttribute('numFmtId')] = f.getAttribute('formatCode') || ''; });
+        var cx = xEls(st, 'cellXfs')[0];
+        if (cx) xEls(cx, 'xf').forEach(function (x, i) {
+          var id = +x.getAttribute('numFmtId'), fc = custom[id] || '';
+          dateXf[i] = (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || (!!fc && /[dmyhs]/i.test(fc.replace(/"[^"]*"|\[[^\]]*\]/g, '')) && !/^[#0.,%\s]+$/.test(fc));
+        });
+      }
+      var sheets = xEls(wb, 'sheet').map(function (s) {
+        var rid = s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || s.getAttribute('r:id'), t = tgt[rid] || '';
+        return { name: s.getAttribute('name'), hidden: (s.getAttribute('state') || 'visible') !== 'visible', path: t.charAt(0) === '/' ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '') };
+      });
+      return Promise.all(sheets.map(function (s) { return z.get(s.path); })).then(function (xs) {
+        sheets.forEach(function (s, i) {
+          var lines = [];
+          if (xs[i]) xEls(xmlDoc(xs[i]), 'row').forEach(function (row) {
+            var cells = [];
+            xEls(row, 'c').forEach(function (c) {
+              var t = c.getAttribute('t'), vEl = xEls(c, 'v')[0], val = '';
+              if (t === 's') val = ss[+(vEl && vEl.textContent)] || '';
+              else if (t === 'inlineStr') val = xEls(c, 't').map(function (x) { return x.textContent; }).join('');
+              else if (vEl) { val = vEl.textContent; if (t !== 'str' && t !== 'b' && t !== 'e' && dateXf[+(c.getAttribute('s') || 0)] && !isNaN(+val)) val = serialToStr(+val, true); }
+              var ci = colIdx(c.getAttribute('r')); if (ci < 0) ci = cells.length;
+              cells[ci] = String(val).replace(/[\t\r\n]+/g, ' ').trim();
+            });
+            for (var j = 0; j < cells.length; j++) if (cells[j] == null) cells[j] = '';
+            while (cells.length && !cells[cells.length - 1]) cells.pop();
+            if (cells.length) lines.push(cells.join('\t'));
+          });
+          s.rows = lines.length; s.text = lines.join('\n'); s.sel = !s.hidden && lines.length > 0;
+        });
+        return sheets;
+      });
+    });
+  });
+}
+
+/* ---------------- หน้าต่างนำเข้าไฟล์แผน ---------------- */
+function planBtn() { return canE() ? '<button type="button" class="btn full" style="margin-top:8px;white-space:normal" data-a="plan"' + aiDis() + '>' + ic('doc') + aiLbl('นำเข้าไฟล์แผนเที่ยว (Excel / รูป / PDF)') + '</button>' : ''; }
+function openPlan() {
+  if (!canE()) { toast('คุณมีสิทธิ์ดูอย่างเดียว'); return; }
+  if (!A.features.ai) { toast('AI ปิดชั่วคราว'); return; }
+  if (!(A.T && A.T.v >= 9)) { toast(ERR.PLAN_OLD_SCRIPT); return; }
+  showDlg({ t: 'plan', p: { mode: 'mine', files: [], sheets: [], name: '', err: '', busy: '' } });
+}
+function dlgPlan() {
+  var p = A.dlg.p, h = '<div class="dh"><h1 style="font-size:20px">นำเข้าไฟล์แผนเที่ยว</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div>';
+  h += '<div class="mu">AI แยกเป็นกิจกรรมรายวัน ที่เที่ยว ร้าน การจอง Checklist และโน้ต แล้วให้ตรวจก่อนบันทึก · การจองจริงเป็นตัวตั้งเสมอ ไฟล์แผนไม่เปลี่ยนวันทริป</div>';
+  h += '<div class="seg" role="group" style="margin-top:10px">' + [['mine', 'แผนของฉัน', 'cal'], ['other', 'แผนคนอื่น (ร่าง)', 'cpy']].map(function (o) { return '<button type="button" data-a="pmode" data-k="' + o[0] + '" aria-pressed="' + (p.mode === o[0]) + '">' + ic(o[2]) + o[1] + '</button>'; }).join('') + '</div>';
+  h += '<div class="mu">' + (p.mode === 'mine' ? 'ใช้วันที่ตามไฟล์ เทียบกับการจองของทริปนี้' : 'จับคู่ตาม Day (Day 1 ของเขา = Day 1 ของเรา เลื่อนได้) · ไม่นำเข้าเที่ยวบิน/โรงแรมของเขา · กิจกรรมลงเป็นร่าง · ไม่นำเข้าราคา') + '</div>';
+  h += '<label class="f">เลือกไฟล์ (.xlsx · รูป · PDF ได้หลายไฟล์)<input class="in" type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*,application/pdf" data-x="planfile"' + (p.busy ? ' disabled' : '') + '></label>';
+  if (p.files.length) h += '<div class="mu" style="margin-top:6px">' + esc(p.files.map(function (f) { return f.name; }).join(' · ')) + '</div>';
+  if (p.sheets.length) {
+    h += '<div style="margin-top:10px;font-weight:700">เลือกชีตที่จะอ่าน</div>';
+    p.sheets.forEach(function (s, i) { h += '<label class="chk"><input type="checkbox" data-psh="' + i + '"' + (s.sel ? ' checked' : '') + (s.rows ? '' : ' disabled') + '><span>' + esc(s.name) + ' <span class="mu">' + s.rows + ' แถว' + (s.hidden ? ' · ชีตซ่อน' : '') + '</span></span></label>'; });
+    h += '<div class="mu">ชีตซ่อน และชีตต้นทุน/แผนเก่า ไม่ต้องติ๊ก</div>';
+  }
+  if (p.busy) h += '<div class="note t-lav" style="margin-top:12px">' + ic('spk') + esc(p.busy) + '</div>';
+  if (p.err) h += '<div class="note t-pin" style="margin-top:12px" role="alert">' + ic('alr') + esc(p.err) + '</div>';
+  var ok = p.files.length && (!p.sheets.length || p.sheets.some(function (s) { return s.sel; }) || p.files.some(function (f) { return !f.xlsx; }));
+  return h + '<button type="button" class="btn pri full" style="margin-top:12px" data-a="prun"' + (ok && !p.busy && navigator.onLine ? '' : ' disabled') + '>' + ic('spk') + (navigator.onLine ? 'ให้ AI อ่านแผน' : 'ต้องมีอินเทอร์เน็ต') + '</button>';
+}
+function planFiles(list) {
+  var p = A.dlg && A.dlg.p; if (!p) return;
+  var fs = Array.prototype.slice.call(list || [], 0, 6);
+  p.err = ''; p.files = fs.map(function (f) { return { f: f, name: f.name, xlsx: /\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type) }; });
+  p.name = fs.map(function (f) { return f.name.replace(/\.[a-z0-9]+$/i, ''); }).join(', ').slice(0, 60);
+  p.sheets = []; p.busy = 'กำลังเปิดไฟล์…'; renderDlg();
+  var xs = p.files.filter(function (x) { return x.xlsx; });
+  Promise.all(xs.map(function (x) { return readXlsx(x.f).then(function (sh) { sh.forEach(function (s) { s.file = x.name; if (/ต้นทุน|cost|ราคาแพ็กเกจ|old|เก่า/i.test(s.name)) s.sel = false; }); return sh; }); }))
+    .then(function (all) { p.sheets = [].concat.apply([], all); p.busy = ''; renderDlg(); })
+    .catch(function (e) { p.busy = ''; p.err = errMsg(e); renderDlg(); });
+}
+function planRun() {
+  var p = A.dlg.p; if (p.busy) return;
+  var text = p.sheets.filter(function (s) { return s.sel && s.rows; }).map(function (s) { return '### ชีต: ' + s.name + (p.files.length > 1 ? ' (' + s.file + ')' : '') + '\n' + s.text; }).join('\n\n');
+  if (text.length > 58000) text = text.slice(0, 58000) + '\n(ตัดท้ายเพราะยาวเกิน)';
+  var media = p.files.filter(function (x) { return !x.xlsx; });
+  if (!text && !media.length) { p.err = 'ยังไม่ได้เลือกชีตหรือไฟล์'; renderDlg(); return; }
+  p.busy = 'AI กำลังอ่านแผน (ประมาณ 20–60 วินาที)…'; p.err = ''; renderDlg(); aiBusy('แผนเที่ยว');
+  Promise.all(media.map(function (x) { return fileToB64(x.f); })).then(function (arr) {
+    if (arr.reduce(function (s, x) { return s + x.data.length; }, 0) > 12e6) throw code('AI_FILE_TOO_BIG');
+    return api('aiExtract', { tripId: A.tripId, kind: 'plan', files: arr, text: text });
+  }).then(function (r) {
+    A.ai = null; if (!A.dlg || A.dlg.p !== p) return;
+    var pv = pvBuild(r.fields || {}, p.mode, p.name);
+    if (!pv.acts.length && !pv.places.length && !pv.ck.length && !pv.notes.length) { p.busy = ''; p.err = 'AI ไม่เจอข้อมูลแผนในไฟล์นี้'; renderDlg(); return; }
+    setDlg({ t: 'planrv', pv: pv }); render();
+  }).catch(function (e) { A.ai = null; if (A.dlg && A.dlg.p === p) { p.busy = ''; p.err = errMsg(e); renderDlg(); } render(); });
+}
+
+/* ---------------- สร้างรายการตรวจสอบจากผล AI ---------------- */
+function inWin(k, mins) {                                    // เวลานั้นอยู่ในช่วงที่อยู่ปลายทางจริงไหม (ไม่ชนเวลาบิน/ไปสนามบิน)
+  var w = winsOfDay(k); if (!w) return true;
+  if (mins == null) return w.some(function (x) { return x.to - x.from >= 180; });
+  return w.some(function (x) { return mins >= x.from && mins <= x.to - 30; });
+}
+function pvBuild(f, mode, name) {
+  var pv = { mode: mode, shift: 0, name: name || 'ไฟล์แผน', planStart: /^\d{4}-\d{2}-\d{2}$/.test(f.plan_start_date || '') ? f.plan_start_date : '', acts: [], places: [], bk: [], ck: [], notes: [], err: '', busy: false };
+  var KIND = { see: 'see', food: 'food', shop: 'shop', travel: 'travel', stay: 'stay', task: 'task' };
+  (f.activities || []).forEach(function (a) {
+    var t = String(a.title || '').trim(); if (!t) return;
+    pv.acts.push({ day: Math.round(+a.day) || 0, date: /^\d{4}-\d{2}-\d{2}/.test(a.date || '') ? String(a.date).slice(0, 10) : '', time: nt(a.time), end: nt(a.end_time), title: t.slice(0, 120), place: String(a.place || '').trim().slice(0, 120), city: String(a.city || '').trim().slice(0, 60), kind: KIND[a.kind] || 'see', note: String(a.note || '').trim().slice(0, 300) });
+  });
+  var seenP = {};
+  function addPlace(x, fromAct) {
+    var nm = String(x.name || '').trim(); if (!nm) return;
+    var key = normNm(nm); if (!key || seenP[key]) return; seenP[key] = 1;
+    pv.places.push({ name: nm.slice(0, 120), local: String(x.local_name || '').slice(0, 120), city: String(x.city || '').slice(0, 60), kind: x.kind === 'food' ? 'food' : 'see', sub: String(x.subcategory || '').slice(0, 60), desc: String(x.description || '').slice(0, 200), hours: String(x.hours || '').slice(0, 60), closed: String(x.closed_days || '').slice(0, 60), price: mode === 'other' ? '' : String(x.price_note || '').slice(0, 80), link: /^https?:\/\//.test(x.link || '') ? String(x.link).slice(0, 500) : '', fromAct: !!fromAct });
+  }
+  (f.places || []).forEach(function (x) { addPlace(x); });
+  pv.acts.forEach(function (a) { if ((a.kind === 'see' || a.kind === 'food' || a.kind === 'shop') && a.place) addPlace({ name: a.place.split(/[,(（·]/)[0].trim(), city: a.city, kind: a.kind === 'food' ? 'food' : 'see', description: a.note }, true); });
+  if (mode !== 'other') (f.bookings || []).forEach(function (b) { if (b && (b.title || b.from)) pv.bk.push({ kind: String(b.kind || ''), title: String(b.title || '').slice(0, 100), from: String(b.from || '').slice(0, 80), to: String(b.to || '').slice(0, 80), date: String(b.date || '').slice(0, 10), time: nt(b.time), end_date: String(b.end_date || '').slice(0, 10), end_time: nt(b.end_time) }); });
+  (f.checklist || []).forEach(function (c) { var it = String(c.item || '').trim(); if (it) pv.ck.push({ item: it.slice(0, 200), done: c.done === 'Y' ? 'Y' : 'N', note: String(c.note || '').slice(0, 500), link: /^https?:\/\//.test(c.link || '') ? String(c.link).slice(0, 500) : '' }); });
+  (f.notes || []).forEach(function (n) { var t = String(n.title || '').trim(), b = String(n.body || '').trim(); if (t || b) pv.notes.push({ title: (t || b.slice(0, 40)).slice(0, 120), body: b.slice(0, 1500), link: /^https?:\/\//.test(n.link || '') ? String(n.link).slice(0, 500) : '' }); });
+  pvEval(pv, true);
+  return pv;
+}
+function pvTarget(pv, a) {                                   // Day ของเราที่รายการนี้จะลง
+  if (pv.mode === 'mine') {
+    var d = a.date ? pd(a.date) : (pv.planStart && a.day ? addD(pd(pv.planStart), a.day - 1) : null);
+    if (d) return dayIdx(d, VM.start) + 1 + pv.shift;
+  }
+  return a.day ? a.day + pv.shift : null;
+}
+function pvEval(pv, setInc) {
+  var libNames = {};
+  (VM.d.Places || []).concat(VM.d.Food || []).forEach(function (p) { libNames[normNm(p.name)] = 1; if (p.local_name) libNames[normNm(p.local_name)] = 1; });
+  pv.acts.forEach(function (a) {
+    var k = pvTarget(pv, a), m = a.time ? hm(a.time, null) : null;
+    a.k = k; a.why = '';
+    if (k == null) a.st = 'nodate', a.why = 'ไม่รู้ว่าเป็นวันไหน';
+    else if (k < 1 || k > VM.n) a.st = 'outside', a.why = 'อยู่นอกช่วงทริป';
+    else if (!inWin(k, m)) a.st = 'clash', a.why = 'ชนเวลาเดินทาง/ไปสนามบิน';
+    else if (VM.sch.some(function (s) { return s._day === k && normNm(s.title) === normNm(a.title); })) a.st = 'dupe', a.why = 'มีใน Schedule วันนี้แล้ว';
+    else if (a.kind === 'travel' || a.kind === 'stay' || a.kind === 'task') a.st = 'logi', a.why = 'รายการเดินทาง/โรงแรม/งานทั่วไป · ตรวจกับการจองจริงก่อน';
+    else a.st = 'ok';
+    if (setInc || a.inc == null || a.st !== 'ok') { if (setInc || a.st !== 'ok') a.inc = a.st === 'ok'; }
+  });
+  pv.places.forEach(function (p) { p.dupe = !!(libNames[normNm(p.name)] || (p.local && libNames[normNm(p.local)])); if (setInc) p.inc = !p.dupe; });
+  var ckSeen = {}; (VM.d.Checklist || []).forEach(function (c) { ckSeen[normNm(c.item)] = 1; });
+  pv.ck.forEach(function (c) { c.dupe = !!ckSeen[normNm(c.item)]; if (setInc) c.inc = !c.dupe; });
+  var nSeen = {}; (VM.d.Notes || []).forEach(function (n) { nSeen[normNm(n.title)] = 1; });
+  pv.notes.forEach(function (n) { n.dupe = !!nSeen[normNm(n.title)]; if (setInc) n.inc = !n.dupe; });
+  pv.bk.forEach(function (b) { b.cmp = bkCompare(b); });
+}
+function bkCompare(b) {                                      // เทียบกับการจองจริงของทริปนี้
+  if (b.kind === 'hotel') {
+    var hs = (VM.d.Stay || []).filter(function (s) { return s.hotel; });
+    if (!hs.length) return { st: 'none', t: 'ยังไม่มีที่พักในทริป' };
+    var hit = hs.filter(function (s) { return normNm(s.hotel).indexOf(normNm(b.title).slice(0, 8)) >= 0 || normNm(b.title).indexOf(normNm(s.hotel).slice(0, 8)) >= 0; })[0];
+    if (hit) return { st: 'same', t: 'ตรงกับที่พักที่จองไว้ (' + hit.hotel + ')' };
+    var g = stayGroups().map(function (r) { return r[0].hotel + ' ' + fmtDay(r[0].night_date) + '–' + fmtDay(ymd(addD(pd(r[r.length - 1].night_date), 1))); });
+    return { st: 'diff', t: 'ไฟล์ต่างจากการจอง · ที่จองจริง: ' + g.join(' · ') };
+  }
+  var T = (VM.d.Transport || []).filter(function (t) { return b.kind === 'flight' ? t.kind === 'flight' : t.kind === b.kind; });
+  var same = T.filter(function (t) { return normNm(t.title) === normNm(b.title) || (b.date && String(t.start || '').slice(0, 10) === b.date && (!b.time || String(t.start || '').slice(11, 16) === b.time)); })[0];
+  if (same) return { st: 'same', t: 'ตรงกับการจอง (' + same.title + ')' };
+  if (!T.length) return { st: 'none', t: 'ยังไม่มีการเดินทางประเภทนี้ในทริป' };
+  return { st: 'diff', t: 'ไฟล์ต่างจากการจอง · ที่จองจริง: ' + T.map(function (t) { return t.title + ' ' + String(t.start || '').replace(/^\d{4}-/, ''); }).join(' · ') };
+}
+var PV_ST = { ok: ['t-min', ''], dupe: ['t-line', ''], logi: ['t-lem', ''], clash: ['t-pin', ''], outside: ['t-pin', ''], nodate: ['t-lem', ''] };
+function dlgPlanRv() {
+  var pv = A.dlg.pv, nA = pv.acts.filter(function (a) { return a.inc; }).length, nP = pv.places.filter(function (x) { return x.inc; }).length, nC = pv.ck.filter(function (x) { return x.inc; }).length, nN = pv.notes.filter(function (x) { return x.inc; }).length;
+  var h = '<div class="dh"><h1 style="font-size:20px">ตรวจแผนก่อนบันทึก</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div>';
+  h += '<div class="mu">' + esc(pv.name) + ' · ' + (pv.mode === 'other' ? 'แผนคนอื่น: กิจกรรมลงเป็นร่าง จับคู่ตาม Day' : 'แผนของฉัน: ใช้วันที่ตามไฟล์') + ' · ยังไม่มีอะไรถูกบันทึกจนกดปุ่มด้านล่าง</div>';
+  h += '<div class="row" style="margin-top:8px"><div class="grow"><b>เลื่อนทั้งแผน</b><div class="mu">' + (pv.shift ? (pv.shift > 0 ? '+' : '') + pv.shift + ' วัน' : 'ไม่เลื่อน') + (pv.mode === 'other' ? ' · Day 1 ของแผน = ' + esc(fmtDay(ymd(VM.date(1 + pv.shift)))) : '') + '</div></div><button type="button" class="btn sm" data-a="pshift" data-k="-1" aria-label="เลื่อนถอยหลัง 1 วัน">−1</button><button type="button" class="btn sm" data-a="pshift" data-k="1" aria-label="เลื่อนไปข้างหน้า 1 วัน">+1</button></div>';
+  // การจอง
+  if (pv.mode === 'other') h += '<div class="note t-line" style="margin-top:8px">' + ic('pln') + '<div class="grow">ไม่นำเข้าเที่ยวบินและโรงแรมของแผนคนอื่น</div></div>';
+  else if (pv.bk.length) {
+    h += '<h3 style="margin-top:14px">การจองในไฟล์ (เทียบอย่างเดียว ไม่บันทึก)</h3>';
+    pv.bk.forEach(function (b) { h += '<div class="note ' + (b.cmp.st === 'same' ? 't-min' : b.cmp.st === 'diff' ? 't-pin' : 't-lem') + '" style="margin:6px 0 0">' + ic(b.kind === 'hotel' ? 'bed' : 'pln') + '<div class="grow"><b>' + esc(b.title || b.kind) + '</b> ' + esc([b.from && b.to ? b.from + ' → ' + b.to : '', b.date ? fmtDay(b.date) : '', b.time].filter(Boolean).join(' · ')) + '<div class="mu" style="color:inherit">' + esc(b.cmp.t) + '</div></div></div>'; });
+  }
+  // กิจกรรม
+  h += '<h3 style="margin-top:14px">กิจกรรมรายวัน (' + nA + '/' + pv.acts.length + ')</h3>';
+  var lastK = '—';
+  pv.acts.slice().sort(function (a, b) { return (a.k || 999) - (b.k || 999) || String(a.time || '99').localeCompare(String(b.time || '99')); }).forEach(function (a) {
+    var i = pv.acts.indexOf(a), kk = a.k == null ? '?' : a.k;
+    if (kk !== lastK) { lastK = kk; h += '<div class="mu" style="margin-top:8px;font-weight:700">' + (a.k != null && a.k >= 1 && a.k <= VM.n ? 'Day ' + a.k + ' · ' + esc(fmtDay(ymd(VM.date(a.k)))) : a.k != null ? 'นอกช่วงทริป (Day ' + a.k + ')' : 'ไม่รู้วัน') + '</div>'; }
+    var s = PV_ST[a.st] || PV_ST.ok, can = a.st === 'ok' || a.st === 'logi' || a.st === 'dupe';
+    h += '<label class="chk" style="align-items:flex-start;' + (a.inc ? '' : 'opacity:.7') + '"><input type="checkbox" data-pva="' + i + '"' + (a.inc ? ' checked' : '') + (can ? '' : ' disabled') + ' style="margin-top:4px"><span><b style="font-weight:600">' + esc((a.time ? a.time + (a.end ? '–' + a.end : '') + ' ' : '') + a.title) + '</b>' + (a.place && a.place !== a.title ? '<br><span class="mu">' + esc(a.place) + '</span>' : '') + (a.why ? '<br><span class="pill ' + s[0] + '">' + esc(a.why) + ((a.st === 'clash' || a.st === 'outside') && (a.kind === 'see' || a.kind === 'food' || a.kind === 'shop') ? ' · ที่/ร้านนี้เข้าคลังแทน' : '') + '</span>' : '') + '</span></label>';
+  });
+  // คลัง
+  h += '<h3 style="margin-top:14px">ที่เที่ยว / ร้าน เข้าคลัง (' + nP + '/' + pv.places.length + ')</h3>';
+  pv.places.forEach(function (p, i) { h += '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-pvp="' + i + '"' + (p.inc ? ' checked' : '') + ' style="margin-top:4px"><span>' + ic(p.kind === 'food' ? 'fork' : 'mtn') + ' <b style="font-weight:600">' + esc(p.name) + '</b>' + (p.city ? ' <span class="mu">' + esc(p.city) + '</span>' : '') + (p.dupe ? ' <span class="pill t-line">มีในคลังแล้ว</span>' : '') + (p.desc ? '<br><span class="mu">' + esc(p.desc) + '</span>' : '') + '</span></label>'; });
+  if (pv.ck.length) {
+    h += '<h3 style="margin-top:14px">Checklist (' + nC + '/' + pv.ck.length + ')</h3>';
+    pv.ck.forEach(function (c, i) { h += '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-pvc="' + i + '"' + (c.inc ? ' checked' : '') + ' style="margin-top:4px"><span>' + esc(c.item) + (c.done === 'Y' ? ' <span class="pill t-min">ทำแล้ว</span>' : '') + (c.dupe ? ' <span class="pill t-line">มีแล้ว</span>' : '') + (c.note ? '<br><span class="mu two3">' + esc(c.note) + '</span>' : '') + '</span></label>'; });
+  }
+  if (pv.notes.length) {
+    h += '<h3 style="margin-top:14px">โน้ตของทริป (' + nN + '/' + pv.notes.length + ')</h3>';
+    pv.notes.forEach(function (n, i) { h += '<label class="chk" style="align-items:flex-start"><input type="checkbox" data-pvn="' + i + '"' + (n.inc ? ' checked' : '') + ' style="margin-top:4px"><span><b style="font-weight:600">' + esc(n.title) + '</b>' + (n.dupe ? ' <span class="pill t-line">มีแล้ว</span>' : '') + (n.body ? '<br><span class="mu two3">' + esc(n.body) + '</span>' : '') + '</span></label>'; });
+  }
+  var tot = nA + nP + nC + nN;
+  return h + (pv.err ? '<div class="note t-pin" style="margin-top:12px" role="alert">' + ic('alr') + esc(pv.err) + '</div>' : '') + '<div class="mu" style="margin-top:12px;text-align:center">' + esc([nA ? nA + ' กิจกรรม' : '', nP ? nP + ' ที่/ร้าน' : '', nC ? nC + ' Checklist' : '', nN ? nN + ' โน้ต' : ''].filter(Boolean).join(' · ') || 'ยังไม่ได้เลือก') + '</div><button type="button" class="btn pri full" style="margin-top:6px" data-a="pvsave"' + (tot ? '' : ' disabled') + '>' + ic('ok') + 'บันทึก (' + tot + ' รายการ)</button>';
+}
+function mealOf(t) { var m = hm(t, null); return m == null ? '' : m < 630 ? 'B' : m < 900 ? 'L' : 'D'; }
+function pvOps(pv) {
+  var ops = [], src = (pv.mode === 'other' ? 'จากแผน: ' : 'ไฟล์: ') + pv.name;
+  pv.acts.forEach(function (a) {
+    if (!a.inc || a.k == null || a.k < 1 || a.k > VM.n) return;
+    var tp = { see: 'see', food: 'food', shop: 'shop', travel: 'travel', stay: 'stay', task: 'see' }[a.kind] || 'see';
+    ops.push({ entity: 'Schedule', tempId: 'tmp_' + uid(), value: { day: a.k, date: ymd(VM.date(a.k)), time: a.time || '', type: tp, meal: tp === 'food' ? mealOf(a.time) : '', title: a.title, place: a.place || '', city: a.city || VM.city(a.k) || '', duration: a.end && a.time ? fmtDur(Math.max(0, hm(a.end, 0) - hm(a.time, 0))) : '', cost_note: '', note: [a.note, pv.mode === 'other' ? src : ''].filter(Boolean).join(' · ').slice(0, 600), status: 'plan', draft: pv.mode === 'other' ? 'Y' : 'N' } });
+  });
+  pv.places.forEach(function (p) {
+    if (!p.inc) return;
+    ops.push({ entity: p.kind === 'food' ? 'Food' : 'Places', tempId: 'tmp_' + uid(), value: { city: p.city || '', subcategory: p.sub || '', name: p.name, local_name: p.local || '', description: [p.desc, pv.mode === 'other' ? src : ''].filter(Boolean).join(' · ').slice(0, 300), closed_days: p.closed || '', hours: p.hours || '', price_note: p.price || '', link: p.link || '', source: 'plan' } });
+  });
+  pv.ck.forEach(function (c) { if (c.inc) ops.push({ entity: 'Checklist', tempId: 'tmp_' + uid(), value: { group: 'ต้องจองก่อน', item: c.item, due_date: '', done: c.done, auto: 'N', note: c.note || '', link: c.link || '' } }); });
+  pv.notes.forEach(function (n) { if (n.inc) ops.push({ entity: 'Notes', tempId: 'tmp_' + uid(), value: { title: n.title, body: n.body, link: n.link || '', source: src.slice(0, 120) } }); });
+  return ops;
+}
+function pvRead() {
+  var pv = A.dlg && A.dlg.pv; if (!pv) return;
+  [['pva', 'acts'], ['pvp', 'places'], ['pvc', 'ck'], ['pvn', 'notes']].forEach(function (x) { document.querySelectorAll('dialog [data-' + x[0] + ']').forEach(function (e) { var o = pv[x[1]][+e.getAttribute('data-' + x[0])]; if (o && !e.disabled) o.inc = e.checked; }); });
+}
+function pvSave() {
+  pvRead(); var pv = A.dlg.pv, ops = pvOps(pv);
+  if (!ops.length) { pv.err = 'ยังไม่ได้เลือกรายการ'; renderDlg(); return; }
+  closeDlg(); queue(ops, 'บันทึกจากแผนแล้ว ' + ops.length + ' รายการ' + (pv.mode === 'other' ? ' · กิจกรรมเป็นร่าง กดยืนยันได้ใน Schedule' : ''));
+}
+
+/* ---------------- โน้ตของทริป ---------------- */
+function vNotes() {
+  var N = (VM.d.Notes || []).slice(), h = '';
+  if (!N.length) h += '<div class="mu">ยังไม่มีโน้ต · นำเข้าจากไฟล์แผน หรือกดเพิ่มเอง</div>';
+  N.forEach(function (n) {
+    var key = 'o' + n.id, op = A.ui.open === key;
+    h += '<div class="nrow"><button type="button" class="rowb" data-a="open" data-k="' + esc(key) + '" aria-expanded="' + op + '"><span class="nm">' + esc(n.title || '(ไม่มีหัวข้อ)') + '</span><span class="chev mu">' + ic('dn') + '</span></button>' +
+      (op ? '<div class="det"><div style="white-space:pre-wrap;word-break:break-word">' + esc(n.body || '') + '</div>' + (n.source ? '<div class="mu" style="margin-top:4px">' + esc(n.source) + '</div>' : '') + '<div class="acts">' + linkBtn(n.link, 'ลิงก์') + (canE() ? '<button type="button" class="btn ghost sm" data-a="editnote" data-k="' + esc(n.id) + '">' + ic('pen') + 'แก้ไข</button><button type="button" class="btn ghost sm" data-a="delnote" data-k="' + esc(n.id) + '">' + ic('del') + 'ลบ</button>' : '') + '</div></div>' : '') + '</div>';
+  });
+  if (canE()) h += '<button type="button" class="btn full" style="margin-top:8px" data-a="addnote">' + ic('pls') + 'เพิ่มโน้ต</button>';
+  return h;
+}
+
+/* ---------------- ช่วงว่างใน Schedule (แบบปฏิทิน) ---------------- */
+var DUR = { see: 120, shop: 120, onsen: 120, food: 60, travel: 60, stay: 30, flight: 0 };
+function dayGaps(k, it) {
+  var out = {}; if (k < 1 || k > VM.n || !canE()) return out;
+  var wins = winsOfDay(k) || [{ from: 0, to: 1440 }], busy = [];
+  it.forEach(function (x) { if (!x._t) return; var s = hm(x._t, 0), d = x._air ? 0 : (parseDurMin(x.duration) || DUR[x.type] || 90); busy.push([s, s + d]); });
+  busy.sort(function (a, b) { return a[0] - b[0]; });
+  wins.forEach(function (w) {
+    var lo = Math.max(w.from + (w.from > 0 ? 30 : 0), 480), hi = Math.min(w.to - (w.to < 1440 ? 30 : 0), 1320), cur = lo;
+    busy.concat([[hi, hi]]).forEach(function (b) {
+      var s = Math.min(b[0], hi);
+      if (s - cur >= 120 && cur < hi) {
+        var j = it.length; for (var q = 0; q < it.length; q++) { if (it[q]._t && hm(it[q]._t, 0) >= s) { j = q; break; } if (!it[q]._t) { j = q; break; } }
+        (out[j] = out[j] || []).push({ from: cur, to: s });
+      }
+      cur = Math.max(cur, Math.min(b[1], hi));
+    });
+  });
+  return out;
+}
+function parseDurMin(s) { var t = String(s || ''), h = t.match(/(\d+)\s*(ชม|h)/i), m = t.match(/(\d+)\s*(นาที|m)/i); return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0); }
+function gapHtml(k, gps, j) {
+  return (gps[j] || []).map(function (g) { return '<div class="gap"><button type="button" class="gapb" data-a="gap" data-k="' + k + '|' + g.from + '|' + g.to + '"><span class="num">' + mm2t(g.from) + '–' + mm2t(g.to) + '</span><span class="grow">ว่าง ' + fmtDur(g.to - g.from) + '</span>' + ic('pls') + 'เติม</button></div>'; }).join('');
+}
+function dlgGap() {
+  var g = A.dlg.g, k = g.k, c = VM.city(k), inDay = {}, h;
+  items(k).forEach(function (x) { inDay[normNm(x.title)] = 1; });
+  function list(L, kind) {
+    var rows = L.filter(function (p) { return !inDay[normNm(p.name)]; }).map(function (p) { return { p: p, r: (cityMatch(p.city, c) ? 0 : 1) + (closedOn(p, k) ? 2 : 0) }; }).sort(function (a, b) { return a.r - b.r; });
+    if (!rows.length) return '<div class="mu">ไม่มีในคลัง · เพิ่มได้ที่แท็บสำรวจ</div>';
+    return rows.slice(0, 40).map(function (x) { var p = x.p, cl = closedOn(p, k); return '<div class="alt"><div style="min-width:0"><h3>' + esc(p.name) + '</h3><div class="mu">' + esc([p.city && !cityMatch(p.city, c) ? p.city : '', p.subcategory, cl ? 'ปิดวันนี้' : ''].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm' + (cl ? '' : ' pri') + '" data-a="gapput" data-k="' + esc(p.id) + '" data-l="' + kind + '">ใส่</button></div>'; }).join('');
+  }
+  h = '<div class="dh"><h1 style="font-size:20px">เติมช่วงว่าง</h1><button type="button" class="ibtn" data-a="close" aria-label="ปิด">' + ic('x') + '</button></div><div class="mu">Day ' + k + ' · ' + esc(fmtDay(ymd(VM.date(k)))) + ' · ' + mm2t(g.from) + '–' + mm2t(g.to) + (c ? ' · ' + esc(c) : '') + '</div>';
+  h += '<div class="two" style="margin-top:10px"><input class="in" style="margin:0" id="gapT" placeholder="พิมพ์ชื่อกิจกรรม" aria-label="ชื่อกิจกรรม" maxlength="120"><button type="button" class="btn pri sm" style="flex:0 0 auto" data-a="gapnew">เพิ่ม</button></div>';
+  h += '<h3 style="margin-top:14px">' + ic('mtn') + ' ที่อยากไป</h3>' + list(VM.d.Places || [], 'see') + '<h3 style="margin-top:14px">' + ic('fork') + ' ร้านที่อยากกิน</h3>' + list(VM.d.Food || [], 'food');
+  return h;
+}
+function gapPut(p, kind, title) {
+  var g = A.dlg.g, k = g.k, t = mm2t(g.from);
+  addRow('Schedule', { day: k, date: ymd(VM.date(k)), time: t, type: kind === 'food' ? 'food' : 'see', meal: kind === 'food' ? mealOf(t) : '', title: p ? p.name : title, place: p ? p.name : '', city: (p && p.city) || VM.city(k) || '', note: p ? (p.description || '') : '', status: 'plan', draft: 'N' }, 'เพิ่ม ' + (p ? p.name : title) + ' เวลา ' + t);
+  closeDlg();
+}
+
+/* ---------------- วางลิงก์ Google Maps ---------------- */
+function nameFromMaps(u) {
+  u = String(u || '').trim(); if (!/^https?:\/\//i.test(u)) return '';
+  var m = u.match(/\/maps\/place\/([^/@?]+)/i); if (m) { try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim(); } catch (e) { return m[1].replace(/\+/g, ' '); } }
+  m = u.match(/[?&](?:q|query)=([^&]+)/i); if (m) { try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).replace(/^-?\d+\.\d+,\s*-?\d+\.\d+$/, '').trim(); } catch (e) { return ''; } }
+  return '';
+}
+
 /* ---------------- boot ---------------- */
 render();
 var tries = 0;
@@ -2951,5 +3317,5 @@ var tries = 0;
   if (!gis() && tries++ < 40 && navigator.onLine) { setTimeout(boot, 250); return; }
   if (A.me || tokValid()) sync(!A.T); else { A.needLogin = true; render(); }
 })();
-window.TripApp = { A: A, sync: sync, render: render, dbg: { tparse: tparse, legCompose: legCompose, legNorm: legNorm, suggestTrip: suggestTrip, suggestCur: suggestCur, consistencyAlerts: consistencyAlerts, fixYear: fixYear, rvBuild: rvBuild, stayGroups: stayGroups, rateOf: rateOf, missingRates: missingRates, cinfo: cinfo, nightsText: nightsText, ruleRound: ruleRound, ruleDue: ruleDue, effDone: effDone, nearestTripId: nearestTripId, pruneCache: pruneCache, migrateRules: migrateRules, profOf: profOf, dupCands: dupCands, kitOps: kitOps, syncPersonOps: syncPersonOps, exportData: exportData, buildXlsx: buildXlsx, carWarns: carWarns, STDKITS: STDKITS, trvs: trvs, vm: vm, items: items, warns: warns, alerts: alerts, winsOfDay: winsOfDay, mealNeed: mealNeed, buildDrafts: buildDrafts, nk: nk, legCity: legCity, flightMins: flightMins, routeInit: routeInit, gaps: gaps } };
+window.TripApp = { A: A, sync: sync, render: render, dbg: { readXlsx: readXlsx, pvBuild: pvBuild, pvOps: pvOps, dayGaps: dayGaps, nameFromMaps: nameFromMaps, tparse: tparse, legCompose: legCompose, legNorm: legNorm, suggestTrip: suggestTrip, suggestCur: suggestCur, consistencyAlerts: consistencyAlerts, fixYear: fixYear, rvBuild: rvBuild, stayGroups: stayGroups, rateOf: rateOf, missingRates: missingRates, cinfo: cinfo, nightsText: nightsText, ruleRound: ruleRound, ruleDue: ruleDue, effDone: effDone, nearestTripId: nearestTripId, pruneCache: pruneCache, migrateRules: migrateRules, profOf: profOf, dupCands: dupCands, kitOps: kitOps, syncPersonOps: syncPersonOps, exportData: exportData, buildXlsx: buildXlsx, carWarns: carWarns, STDKITS: STDKITS, trvs: trvs, vm: vm, items: items, warns: warns, alerts: alerts, winsOfDay: winsOfDay, mealNeed: mealNeed, buildDrafts: buildDrafts, nk: nk, legCity: legCity, flightMins: flightMins, routeInit: routeInit, gaps: gaps } };
 })();
